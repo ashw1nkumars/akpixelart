@@ -21,8 +21,10 @@
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@types/node": "^26.6.12",
+    "@types/omggif": "^1.0.5",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
+    "omggif": "^1.0.10",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0",
     "vitest": "^4.1.12"
