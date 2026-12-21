@@ -1,0 +1,67 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { scalePixels } from "./art/canvas.js";
+import { renderAnimation } from "./art/scene.js";
+import { encodeGif } from "./gif/index.js";
+import { ActivityError, fetchActivity, parseActivity, type Activity } from "./github/index.js";
+import { sceneFromActivity } from "./mapping.js";
+
+export const DEFAULT_SCALE = 4;
+export const MAX_SCALE = 8;
+
+export interface GenerateOptions {
+  /** GitHub login to draw. Optional when a fixture is given. */
+  user?: string;
+  /** Saved GraphQL response to read instead of calling the API. */
+  fixture?: string;
+  out: string;
+  scale?: number;
+  token?: string;
+  fetchImpl?: typeof fetch;
+}
+
+export interface Generated {
+  path: string;
+  bytes: number;
+  login: string;
+}
+
+export function renderGif(activity: Activity, scale: number): Uint8Array {
+  const animation = renderAnimation(sceneFromActivity(activity));
+  return encodeGif({
+    width: animation.width * scale,
+    height: animation.height * scale,
+    palette: animation.palette,
+    frames: animation.frames.map((pixels) => ({
+      pixels: scalePixels(pixels, animation.width, animation.height, scale),
+      delayMs: animation.delayMs,
+    })),
+  });
+}
+
+async function loadActivity(options: GenerateOptions): Promise<Activity> {
+  if (options.fixture !== undefined) {
+    let body: unknown;
+    try {
+      body = JSON.parse(readFileSync(options.fixture, "utf8"));
+    } catch (error) {
+      throw new ActivityError(`cannot read fixture ${options.fixture}: ${(error as Error).message}`);
+    }
+    return parseActivity(body);
+  }
+  if (!options.user) throw new ActivityError("a user is required unless a fixture is given");
+  return fetchActivity(options.user, { token: options.token, fetchImpl: options.fetchImpl });
+}
+
+/** The whole pipeline shared by the CLI and the Action: activity in, GIF file out. */
+export async function generate(options: GenerateOptions): Promise<Generated> {
+  const scale = options.scale ?? DEFAULT_SCALE;
+  if (!Number.isInteger(scale) || scale < 1 || scale > MAX_SCALE) {
+    throw new ActivityError(`scale must be a whole number from 1 to ${MAX_SCALE}`);
+  }
+  const activity = await loadActivity(options);
+  const gif = renderGif(activity, scale);
+  mkdirSync(dirname(options.out), { recursive: true });
+  writeFileSync(options.out, gif);
+  return { path: options.out, bytes: gif.length, login: activity.login };
+}
