@@ -23,11 +23,16 @@ export interface Pad {
   group: number;
 }
 
+/** A seat for a spirit. `swayY` is the height whose sway the seat follows. */
+export interface Perch extends Pt {
+  swayY: number;
+}
+
 export interface Tree {
   limbs: Limb[];
   pads: Pad[];
   /** Places where a spirit can sit, best first. */
-  perches: Pt[];
+  perches: Perch[];
 }
 
 export interface TreeParams {
@@ -132,21 +137,21 @@ export function generateTree(params: TreeParams): Tree {
 
   const perchRng = root.fork("perches");
   const order = perchRng.shuffle(pads);
-  const candidates: Pt[] = [
-    ...order.map((pad) => ({ x: pad.cx + perchRng.range(-0.3, 0.3) * pad.rx, y: pad.cy - pad.ry * 0.45 })),
-    ...order.map((pad) => ({ x: pad.cx - 0.7 * pad.rx, y: pad.cy + pad.ry * 0.1 })),
+  const candidates: Perch[] = [
+    ...order.map((pad) => ({ x: pad.cx + perchRng.range(-0.3, 0.3) * pad.rx, y: pad.cy - pad.ry * 0.45, swayY: pad.cy })),
+    ...order.map((pad) => ({ x: pad.cx - 0.7 * pad.rx, y: pad.cy + pad.ry * 0.1, swayY: pad.cy })),
   ];
   // Spread spirits out first; crowded spots are only used once the good ones run out.
-  const spaced: Pt[] = [];
-  const crowded: Pt[] = [];
+  const spaced: Perch[] = [];
+  const crowded: Perch[] = [];
   for (const spot of candidates) {
     const far = spaced.every((p) => Math.hypot(p.x - spot.x, p.y - spot.y) >= MIN_PERCH_GAP);
     (far ? spaced : crowded).push(spot);
   }
   // The table beside the pot is a fallback seat for spirits that do not fit in the tree.
-  const table: Pt[] = [
-    { x: CENTER_X - 34, y: TABLE_SEAT_Y },
-    { x: CENTER_X + 34, y: TABLE_SEAT_Y },
+  const table: Perch[] = [
+    { x: CENTER_X - 34, y: TABLE_SEAT_Y, swayY: SOIL_Y },
+    { x: CENTER_X + 34, y: TABLE_SEAT_Y, swayY: SOIL_Y },
   ];
   const perches = [...spaced, ...table, ...crowded];
   return { limbs, pads, perches };
