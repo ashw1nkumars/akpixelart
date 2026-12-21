@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "node scripts/build.mjs",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "gallery": "npm run build && for n in sparse medium heavy; do node dist/cli.js render --fixture fixtures/$n.json --out docs/gallery/$n.gif --scale 3; done"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
