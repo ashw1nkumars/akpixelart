@@ -105,6 +105,21 @@ spaced about 4.5x apart, so each stage covers a similar width on a log scale:
 | star | 600 to 2699 |
 | black hole | 2700 or more |
 
+Every active day in the last year is one particle orbiting the body:
+
+| property | comes from |
+| --- | --- |
+| brightness | that day's count: 1 to 2 dim, 3 to 6 medium, 7 or more bright |
+| size | 1 to 3 is a single pixel, 4 to 9 a 2x2 block, 10 or more a plus shape |
+| orbit radius | how long ago the day was: the newest day is on the innermost orbit |
+| speed | inner orbits are faster: 4, 3, 2 or 1 whole turns per loop by age (14, 60 and 160 days) |
+| color | the top three languages, shares picked in proportion to repository size |
+
+The current streak brightens the days inside it by one level and lights a ring of rotating dashes
+just outside the streak's orbits (dim from 1 day, brighter from 7, a double ring from 30). A
+small pixel-font readout shows the stage name and the contribution count. Every speed is a whole
+number of turns per loop, so the 48 frame GIF loops without a seam.
+
 Change the limits with four increasing whole numbers: `--thresholds 50,200,800,3000` on the CLI or
 the `thresholds` input of the Action.
 

@@ -1101,9 +1101,33 @@ var P = addAll({
   hot2: "#ff9a2e",
   hot3: "#d9461f",
   hot4: "#7a1f18",
-  hot5: "#3a1214"
+  hot5: "#3a1214",
+  streakDim: "#6a5a2a",
+  streakMid: "#d9b84a",
+  streakBright: "#fff2a8",
+  text: "#e6ebff",
+  textShadow: "#04050d",
+  accentDust: "#e8d9a0",
+  accentComet: "#78bdea",
+  accentPlanet: "#dca86a",
+  accentStar: "#ffe36a",
+  accentHole: "#ff9a2e"
 });
+var ACCENTS = [P.accentDust, P.accentComet, P.accentPlanet, P.accentStar, P.accentHole];
 var BASE_COLORS = colors.slice();
+var FALLBACK_PARTICLE = [143, 180, 255];
+function particleRamp([r, g, b]) {
+  const lift = Math.max(1, 150 / Math.max(r, g, b, 1));
+  const mid = [Math.min(255, r * lift), Math.min(255, g * lift), Math.min(255, b * lift)].map(Math.round);
+  const mix = (c, to, amount) => [0, 1, 2].map((i) => Math.round(c[i] + (to - c[i]) * amount));
+  return [mix(mid, 20, 0.55), mid, mix(mid, 255, 0.6)];
+}
+function particlePalette(languageColors) {
+  const source = languageColors.length > 0 ? languageColors.slice(0, 3) : [FALLBACK_PARTICLE];
+  const colors2 = [...BASE_COLORS];
+  const ramps = source.map((c) => particleRamp(c).map((shade) => colors2.push(shade) - 1));
+  return { colors: colors2, ramps };
+}
 
 // src/themes/cosmos/space.ts
 var WIDTH2 = 160;
@@ -1161,6 +1185,7 @@ function paintSpace(canvas, rng) {
 
 // src/themes/cosmos/bodies.ts
 var STAGE_NAMES = ["dust", "comet", "planet", "star", "black hole"];
+var TAU = Math.PI * 2;
 var LIGHT = normalize([-0.55, -0.6, 0.58]);
 function normalize(v) {
   const n = Math.hypot(v[0], v[1], v[2]);
@@ -1177,31 +1202,32 @@ function glow(canvas, cx, cy, inner, outer, color, strength = 1) {
     }
   }
 }
-function dust(canvas, rng) {
-  glow(canvas, CENTER_X2, CENTER_Y, 1, 8, P.dust0, 1);
-  glow(canvas, CENTER_X2, CENTER_Y, 1, 5, P.dust1, 0.8);
+function dust(canvas, rng, t) {
+  const pulse = 0.8 + 0.2 * Math.sin(TAU * 2 * t);
+  glow(canvas, CENTER_X2, CENTER_Y, 1, 8, P.dust0, pulse);
+  glow(canvas, CENTER_X2, CENTER_Y, 1, 5, P.dust1, 0.8 * pulse);
   canvas.fillRect(CENTER_X2 - 1, CENTER_Y - 1, 3, 3, P.dust2);
   canvas.set(CENTER_X2 - 1, CENTER_Y - 1, P.dust3);
   canvas.set(CENTER_X2, CENTER_Y, P.dust3);
   for (let i = 0; i < 9; i++) {
-    const angle = rng.range(0, Math.PI * 2);
+    const angle = rng.range(0, TAU) + TAU * t;
     const dist = rng.range(7, 17);
     canvas.set(CENTER_X2 + Math.cos(angle) * dist, CENTER_Y + Math.sin(angle) * dist * 0.7, i < 3 ? P.dust2 : P.dust0);
   }
 }
-function comet(canvas, rng) {
+function comet(canvas, rng, t) {
   const length = 54;
   const dirX = Math.cos(-0.62);
   const dirY = Math.sin(-0.62);
   const normX = -dirY;
   const normY = dirX;
   const tail = (colors2, width, curve, spread, reach) => {
-    for (let t = 2; t < reach; t++) {
-      const fade = 1 - t / reach;
+    for (let t2 = 2; t2 < reach; t2++) {
+      const fade = 1 - t2 / reach;
       const w = width * (0.35 + 0.65 * fade) + 0.4;
       for (let d = -w; d <= w; d += 0.5) {
-        const px = CENTER_X2 + dirX * t + normX * d + curve * t * t * 0.01 * normX;
-        const py = CENTER_Y + dirY * t + normY * d + curve * t * t * 0.01 * normY;
+        const px = CENTER_X2 + dirX * t2 + normX * d + curve * t2 * t2 * 0.01 * normX;
+        const py = CENTER_Y + dirY * t2 + normY * d + curve * t2 * t2 * 0.01 * normY;
         const strength = fade ** 1.2 * (1 - Math.abs(d) / (w + 0.6)) + (rng.float() - 0.5) * spread;
         const pick = strength > 0.62 ? 0 : strength > 0.4 ? 1 : strength > 0.2 ? 2 : -1;
         if (pick < 0 || strength < 0.2 + bayer4(Math.round(px), Math.round(py)) * 0.25) continue;
@@ -1211,16 +1237,17 @@ function comet(canvas, rng) {
   };
   tail([P.tail2, P.tail1, P.tail0], 5, 3.2, 0.1, length * 0.85);
   tail([P.ice3, P.ice2, P.ice1], 3, 0, 0.08, length);
-  glow(canvas, CENTER_X2, CENTER_Y, 2, 9, P.ice1, 0.9);
-  glow(canvas, CENTER_X2, CENTER_Y, 2, 6, P.ice2, 0.9);
+  const pulse = 0.85 + 0.15 * Math.sin(TAU * 2 * t);
+  glow(canvas, CENTER_X2, CENTER_Y, 2, 9, P.ice1, pulse);
+  glow(canvas, CENTER_X2, CENTER_Y, 2, 6, P.ice2, pulse);
   canvas.disc(CENTER_X2, CENTER_Y, 3, P.ice3);
   canvas.set(CENTER_X2 + 2, CENTER_Y + 2, P.ice2);
   canvas.set(CENTER_X2 + 2, CENTER_Y + 1, P.ice2);
   canvas.set(CENTER_X2 + 1, CENTER_Y + 2, P.ice2);
   canvas.disc(CENTER_X2 - 1, CENTER_Y - 1, 1, P.ice4);
   for (let i = 0; i < 6; i++) {
-    const t = rng.range(6, length * 0.9);
-    canvas.set(CENTER_X2 + dirX * t + rng.range(-4, 4), CENTER_Y + dirY * t + rng.range(-4, 4), P.ice4);
+    const t2 = rng.range(6, length * 0.9);
+    canvas.set(CENTER_X2 + dirX * t2 + rng.range(-4, 4), CENTER_Y + dirY * t2 + rng.range(-4, 4), P.ice4);
   }
 }
 var BANDS = [
@@ -1246,7 +1273,7 @@ function ring(canvas, radius, front) {
     }
   }
 }
-function planet(canvas, rng) {
+function planet(canvas, rng, t) {
   const r = 13;
   const phase = rng.range(0, 6);
   ring(canvas, r, false);
@@ -1258,7 +1285,7 @@ function planet(canvas, rng) {
       const ny = y / r;
       const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
       const lat = ny * 0.97 + nx * 0.22;
-      const wobble = Math.sin(nx * 5 + phase) * 0.05 + Math.sin(nx * 11 + ny * 3) * 0.02;
+      const wobble = Math.sin(nx * 5 + phase + TAU * t) * 0.05 + Math.sin(nx * 11 + ny * 3) * 0.02;
       const slot = Math.floor((lat + wobble + 1) / 2 * BAND_ORDER.length);
       const band = BANDS[BAND_ORDER[Math.min(BAND_ORDER.length - 1, Math.max(0, slot))]];
       const lit = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2];
@@ -1270,38 +1297,43 @@ function planet(canvas, rng) {
   }
   ring(canvas, r, true);
 }
-function star(canvas, rng) {
+function star(canvas, rng, t) {
   const r = 13;
-  glow(canvas, CENTER_X2, CENTER_Y, r - 1, r + 17, P.coronaFaint, 1);
-  glow(canvas, CENTER_X2, CENTER_Y, r - 1, r + 11, P.coronaRed, 1);
-  glow(canvas, CENTER_X2, CENTER_Y, r - 1, r + 6, P.coronaOrange, 1);
+  const pulse = 0.9 + 0.1 * Math.sin(TAU * 2 * t);
+  const flare = Math.round(3 * Math.sin(TAU * 2 * t));
+  glow(canvas, CENTER_X2, CENTER_Y, r - 1, r + 17, P.coronaFaint, pulse);
+  glow(canvas, CENTER_X2, CENTER_Y, r - 1, r + 11, P.coronaRed, pulse);
+  glow(canvas, CENTER_X2, CENTER_Y, r - 1, r + 6, P.coronaOrange, pulse);
   for (const [dx, dy, len] of [[1, 0, 38], [-1, 0, 38], [0, 1, 30], [0, -1, 30]]) {
-    for (let t = r; t < len; t++) {
-      const fade = 1 - (t - r) / (len - r);
+    const reach = len + flare;
+    for (let t2 = r; t2 < reach; t2++) {
+      const fade = 1 - (t2 - r) / (reach - r);
       const color = fade > 0.6 ? P.sunYellow : fade > 0.3 ? P.sunOrange : P.coronaOrange;
-      if (fade > 0.15 + bayer4(CENTER_X2 + dx * t, CENTER_Y + dy * t) * 0.3) canvas.set(CENTER_X2 + dx * t, CENTER_Y + dy * t, color);
+      if (fade > 0.15 + bayer4(CENTER_X2 + dx * t2, CENTER_Y + dy * t2) * 0.3) canvas.set(CENTER_X2 + dx * t2, CENTER_Y + dy * t2, color);
     }
   }
   for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-    for (let t = r; t < r + 11; t++) if (t < r + 4 || t % 2 === 0) canvas.set(CENTER_X2 + dx * t * 0.72, CENTER_Y + dy * t * 0.72, P.sunOrange);
+    for (let k = r; k < r + 11; k++) if (k < r + 4 || k % 2 === 0) canvas.set(CENTER_X2 + dx * k * 0.72, CENTER_Y + dy * k * 0.72, P.sunOrange);
   }
   for (let y = -r; y <= r; y++) {
     for (let x = -r; x <= r; x++) {
       const d = Math.hypot(x, y) / r;
       if (d > 1.03) continue;
-      const grain = (rng.float() - 0.5) * 0.28;
+      const u = rng.float();
+      const grain = (u - 0.5) * 0.24 + 0.09 * Math.sin(TAU * 2 * t + u * TAU);
       const heat = 1 - d * d * 0.85 + grain;
       const color = heat > 0.78 ? P.sunWhite : heat > 0.5 ? P.sunYellow : heat > 0.25 ? P.sunOrange : P.sunRed;
       canvas.set(CENTER_X2 + x, CENTER_Y + y, color);
     }
   }
 }
-function blackHole(canvas) {
+function blackHole(canvas, t) {
   const r = 11;
   const flatten = 0.26;
-  const hotness = (rad2, x) => {
+  const hotness = (rad2, x, ry) => {
     const boost = x < 0 ? 0.08 : -0.06;
-    return 1 - (rad2 - 13) / 20 + boost;
+    const swirl = 0.13 * Math.sin(3 * Math.atan2(ry / flatten, x) - TAU * 2 * t);
+    return 1 - (rad2 - 13) / 20 + boost + swirl;
   };
   const accretion = (front) => {
     for (let y = -14; y <= 14; y++) {
@@ -1310,7 +1342,7 @@ function blackHole(canvas) {
         const rad2 = Math.hypot(x, ry / flatten);
         if (rad2 < 13 || rad2 > 33) continue;
         if (ry > 0 !== front) continue;
-        const h = hotness(rad2, x) + (bayer4(CENTER_X2 + x, CENTER_Y + y) - 0.5) * 0.18;
+        const h = hotness(rad2, x, ry) + (bayer4(CENTER_X2 + x, CENTER_Y + y) - 0.5) * 0.18;
         const color = h > 0.85 ? P.hot0 : h > 0.65 ? P.hot1 : h > 0.45 ? P.hot2 : h > 0.25 ? P.hot3 : h > 0.08 ? P.hot4 : P.hot5;
         if (h > 0.02) canvas.set(CENTER_X2 + x, CENTER_Y + y, color);
       }
@@ -1329,19 +1361,181 @@ function blackHole(canvas) {
   }
   accretion(true);
 }
-function paintBody(canvas, rng, stage) {
+function paintBody(canvas, rng, stage, t = 0) {
   switch (stage) {
     case 0:
-      return dust(canvas, rng);
+      return dust(canvas, rng, t);
     case 1:
-      return comet(canvas, rng);
+      return comet(canvas, rng, t);
     case 2:
-      return planet(canvas, rng);
+      return planet(canvas, rng, t);
     case 3:
-      return star(canvas, rng);
+      return star(canvas, rng, t);
     default:
-      return blackHole(canvas);
+      return blackHole(canvas, t);
   }
+}
+
+// src/themes/cosmos/particles.ts
+var TAU2 = Math.PI * 2;
+var SQUASH = 0.38;
+var ROLL = -0.14;
+var OUTER_RADIUS = 70;
+var SPEED_TIERS = [
+  [13, 4],
+  [59, 3],
+  [159, 2],
+  [Infinity, 1]
+];
+function levelFor(count) {
+  return count <= 2 ? 0 : count <= 6 ? 1 : 2;
+}
+function sizeFor(count) {
+  return count <= 3 ? 0 : count <= 9 ? 1 : 2;
+}
+function revolutionsFor(age) {
+  return SPEED_TIERS.find(([max]) => age <= max)[1];
+}
+function radiusFor(age, span, inner) {
+  const share = span <= 0 ? 0 : Math.min(1, age / span);
+  return inner + (OUTER_RADIUS - inner) * share ** 0.8;
+}
+function makeParticles(activity, shares, inner, streak, rng) {
+  const { days } = activity;
+  const span = days.length - 1;
+  const out = [];
+  days.forEach((day, i) => {
+    if (day.count <= 0) return;
+    const age = span - i;
+    const roll = rng.float();
+    const boost = age < streak ? 1 : 0;
+    out.push({
+      age,
+      radius: radiusFor(age, span, inner),
+      revolutions: revolutionsFor(age),
+      phase: rng.float() * TAU2,
+      ramp: Math.max(0, shares.findIndex((s) => roll <= s)),
+      level: Math.min(2, levelFor(day.count) + boost),
+      size: sizeFor(day.count)
+    });
+  });
+  return out;
+}
+function orbitPoint(radius, angle) {
+  const ex = Math.cos(angle) * radius;
+  const ey = Math.sin(angle) * radius * SQUASH;
+  return {
+    x: CENTER_X2 + ex * Math.cos(ROLL) - ey * Math.sin(ROLL),
+    y: CENTER_Y + ex * Math.sin(ROLL) + ey * Math.cos(ROLL),
+    front: Math.sin(angle) > 0
+  };
+}
+function paintParticle(canvas, p, ramps, t, front) {
+  const at = orbitPoint(p.radius, p.phase + TAU2 * p.revolutions * t);
+  if (at.front !== front) return;
+  const color = ramps[p.ramp][p.level];
+  const x = Math.round(at.x);
+  const y = Math.round(at.y);
+  if (p.size === 0) {
+    canvas.set(x, y, color);
+  } else if (p.size === 1) {
+    canvas.fillRect(x, y, 2, 2, color);
+  } else {
+    for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) canvas.set(x + dx, y + dy, color);
+  }
+}
+var STREAK_MID = 7;
+var STREAK_FULL = 30;
+function paintStreakRing(canvas, streak, span, inner, t, front) {
+  if (streak <= 0) return;
+  const color = streak >= STREAK_FULL ? P.streakBright : streak >= STREAK_MID ? P.streakMid : P.streakDim;
+  const edge = radiusFor(streak - 1, span, inner) + 2.5;
+  const rings = streak >= STREAK_FULL ? [edge, edge + 2] : [edge];
+  for (const [i, radius] of rings.entries()) {
+    const steps = Math.ceil(radius * 8);
+    for (let s = 0; s < steps; s++) {
+      const angle = s / steps * TAU2;
+      if (Math.sin(12 * angle + (i === 0 ? -1 : 1) * TAU2 * 2 * t) < -0.1) continue;
+      const at = orbitPoint(radius, angle);
+      if (at.front === front) canvas.set(at.x, at.y, color);
+    }
+  }
+}
+
+// src/art/font.ts
+var GLYPHS = {
+  A: "010101111101101",
+  B: "110101110101110",
+  C: "011100100100011",
+  D: "110101101101110",
+  E: "111100110100111",
+  F: "111100110100100",
+  G: "011100101101011",
+  H: "101101111101101",
+  I: "111010010010111",
+  J: "001001001101010",
+  K: "101101110101101",
+  L: "100100100100111",
+  M: "101111111101101",
+  N: "111101101101101",
+  O: "010101101101010",
+  P: "110101110100100",
+  Q: "010101101110011",
+  R: "110101110101101",
+  S: "011100010001110",
+  T: "111010010010010",
+  U: "101101101101111",
+  V: "101101101101010",
+  W: "101101111111101",
+  X: "101101010101101",
+  Y: "101101010010010",
+  Z: "111001010100111",
+  "0": "111101101101111",
+  "1": "010110010010111",
+  "2": "110001010100111",
+  "3": "110001010001110",
+  "4": "101101111001001",
+  "5": "111100110001110",
+  "6": "011100111101111",
+  "7": "111001010010010",
+  "8": "111101111101111",
+  "9": "111101111001110",
+  ",": "000000000010100",
+  ".": "000000000000010",
+  "-": "000000111000000",
+  " ": "000000000000000"
+};
+var GLYPH_WIDTH = 3;
+var GLYPH_HEIGHT = 5;
+function textWidth(text, scale = 1) {
+  return text.length === 0 ? 0 : (text.length * (GLYPH_WIDTH + 1) - 1) * scale;
+}
+function drawText(canvas, text, x, y, color, scale = 1) {
+  let cursor = x;
+  for (const ch of text.toUpperCase()) {
+    const rows = GLYPHS[ch];
+    if (rows !== void 0) {
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i] !== "1") continue;
+        canvas.fillRect(cursor + i % GLYPH_WIDTH * scale, y + Math.floor(i / GLYPH_WIDTH) * scale, scale, scale, color);
+      }
+    }
+    cursor += (GLYPH_WIDTH + 1) * scale;
+  }
+}
+
+// src/themes/cosmos/readout.ts
+var NAME_Y = 91;
+var NAME_SCALE = 2;
+var COUNT_Y = NAME_Y + GLYPH_HEIGHT * NAME_SCALE + 4;
+function centered(canvas, text, y, color, scale) {
+  const x = Math.round((WIDTH2 - textWidth(text, scale)) / 2);
+  drawText(canvas, text, x + 1, y + 1, P.textShadow, scale);
+  drawText(canvas, text, x, y, color, scale);
+}
+function paintReadout(canvas, stageName, stage, total) {
+  centered(canvas, stageName, NAME_Y, ACCENTS[stage], NAME_SCALE);
+  centered(canvas, `${Math.round(total)} CONTRIBUTIONS`, COUNT_Y, P.text, 1);
 }
 
 // src/themes/cosmos/stage.ts
@@ -1360,15 +1554,47 @@ function stageIndex(total, thresholds = DEFAULT_THRESHOLDS) {
 }
 
 // src/themes/cosmos/index.ts
+var FRAMES = 48;
+var FRAME_DELAY_MS2 = 90;
+var TAU3 = Math.PI * 2;
+var INNER_ORBIT = [14, 16, 32, 26, 40];
 var cosmos = {
   name: "cosmos",
-  description: "A body that evolves from dust to comet, planet, star and black hole as your year grows.",
+  description: "A body that evolves from dust to comet, planet, star and black hole, orbited by your days.",
   render(activity, options) {
-    const canvas = new Canvas(WIDTH2, HEIGHT2);
     const rng = new Rng(`cosmos:${activity.login.toLowerCase()}`);
-    paintSpace(canvas, rng.fork("space"));
-    paintBody(canvas, rng.fork("body"), stageIndex(activity.total, options?.thresholds));
-    return { width: WIDTH2, height: HEIGHT2, palette: [...BASE_COLORS], frames: [canvas.pixels], delayMs: 100 };
+    const stage = stageIndex(activity.total, options?.thresholds);
+    const streaks = computeStreaks(activity.days);
+    const inner = INNER_ORBIT[stage];
+    const span = activity.days.length - 1;
+    const languages = topLanguages(activity);
+    const colored = languages.filter((l) => l.color !== null && parseHexColor(l.color) !== null);
+    const { colors: colors2, ramps } = particlePalette(colored.map((l) => parseHexColor(l.color)));
+    const totalSize = colored.reduce((sum, l) => sum + l.size, 0);
+    let running = 0;
+    const shares = colored.length > 0 ? colored.map((l) => running += l.size / totalSize) : [1];
+    const particles = makeParticles(activity, shares, inner, streaks.current, rng.fork("particles"));
+    particles.sort((a, b) => b.age - a.age);
+    const base = new Canvas(WIDTH2, HEIGHT2);
+    const stars = paintSpace(base, rng.fork("space"));
+    const twinkling = rng.fork("twinkle");
+    const twinklers = stars.filter((s) => s.level > 0).map((star2) => ({ star: star2, cycles: twinkling.int(1, 3), phase: twinkling.float() * TAU3 }));
+    const frames = Array.from({ length: FRAMES }, (_, frame) => {
+      const t = frame / FRAMES;
+      const canvas = new Canvas(WIDTH2, HEIGHT2);
+      canvas.pixels.set(base.pixels);
+      for (const w of twinklers) {
+        if (Math.sin(TAU3 * w.cycles * t + w.phase) > 0.75) paintStar(canvas, w.star, w.star.level - 1);
+      }
+      paintStreakRing(canvas, streaks.current, span, inner, t, false);
+      for (const p of particles) paintParticle(canvas, p, ramps, t, false);
+      paintBody(canvas, rng.fork("body"), stage, t);
+      paintStreakRing(canvas, streaks.current, span, inner, t, true);
+      for (const p of particles) paintParticle(canvas, p, ramps, t, true);
+      paintReadout(canvas, STAGE_NAMES[stage].toUpperCase(), stage, activity.total);
+      return canvas.pixels;
+    });
+    return { width: WIDTH2, height: HEIGHT2, palette: colors2, frames, delayMs: FRAME_DELAY_MS2 };
   }
 };
 
