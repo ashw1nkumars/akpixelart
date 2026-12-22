@@ -35,12 +35,21 @@ describe("font", () => {
 
   it("is case-insensitive and gives every letter and digit a distinct shape", () => {
     const shape = (ch: string) => {
-      const c = new Canvas(3, 5);
+      const c = new Canvas(5, 5);
       drawText(c, ch, 0, 0, 1);
       return Array.from(c.pixels).join("");
     };
     expect(shape("a")).toBe(shape("A"));
     const all = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"].map(shape);
     expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("draws N with a diagonal and no top bar, and measures wide letters", () => {
+    const c = new Canvas(5, 5);
+    drawText(c, "N", 0, 0, 1);
+    const rows = Array.from({ length: 5 }, (_, y) => Array.from({ length: 5 }, (_, x) => c.get(x, y)).join(""));
+    expect(rows).toEqual(["10001", "11001", "10101", "10011", "10001"]);
+    expect(textWidth("N")).toBe(5);
+    expect(textWidth("NA")).toBe(9);
   });
 });
