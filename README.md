@@ -1,7 +1,7 @@
 # akpixelart
 
 Your GitHub activity as animated pixel art for your profile README. Artwork comes in themes,
-chosen with `--theme` or the Action's `theme` input. The only theme so far is `bonsai`: a tree
+chosen with `--theme` or the Action's `theme` input. Themes so far are `bonsai` (the default for now) and `cosmos`. The bonsai is a tree
 that grows with your contributions, with leaves in the colors of your languages and little
 spirits (the tree spirits of Japanese folklore) that turn up when you keep a streak alive.
 
@@ -90,6 +90,23 @@ node dist/cli.js render --fixture fixtures/medium.json --out activity.gif --scal
 The scene is drawn at 160x120 and scaled up, so the default output is 640x480 with 36 frames. On
 the synthetic fixtures at the default scale the GIFs are 37758, 158138 and 226751 bytes for the
 sparse, medium and heavy accounts.
+
+## The cosmos theme
+
+`--theme cosmos` draws a body in deep space that evolves with the total contributions of the last
+year: a speck of dust, then a comet, a planet, a star and finally a black hole. The limits are
+spaced about 4.5x apart, so each stage covers a similar width on a log scale:
+
+| stage | contributions in the last year (default) |
+| --- | --- |
+| dust | below 30 |
+| comet | 30 to 134 |
+| planet | 135 to 599 |
+| star | 600 to 2699 |
+| black hole | 2700 or more |
+
+Change the limits with four increasing whole numbers: `--thresholds 50,200,800,3000` on the CLI or
+the `thresholds` input of the Action.
 
 ## How activity becomes a tree
 

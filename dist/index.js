@@ -214,9 +214,9 @@ function subBlocks(data) {
   }
   return out;
 }
-function bitDepth(colors) {
+function bitDepth(colors2) {
   let depth = 1;
-  while (1 << depth < colors) depth++;
+  while (1 << depth < colors2) depth++;
   return depth;
 }
 function encodeGif(opts) {
@@ -538,9 +538,9 @@ var FIXED = [
   // petals
 ];
 function buildPalette(weather, leafColors) {
-  const colors = leafColors.length > 0 ? leafColors.slice(0, MAX_LEAF_GROUPS) : [FALLBACK_LEAF];
+  const colors2 = leafColors.length > 0 ? leafColors.slice(0, MAX_LEAF_GROUPS) : [FALLBACK_LEAF];
   const palette = [...SKY[weather], ...WEATHER_COLORS[weather], ...FIXED];
-  for (let g = 0; g < MAX_LEAF_GROUPS; g++) palette.push(...leafRamp(colors[g % colors.length]));
+  for (let g = 0; g < MAX_LEAF_GROUPS; g++) palette.push(...leafRamp(colors2[g % colors2.length]));
   return palette;
 }
 
@@ -1034,8 +1034,346 @@ var bonsai = {
   render: (activity) => renderAnimation(sceneFromActivity(activity))
 };
 
+// src/art/dither.ts
+var BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function bayer4(x, y) {
+  return (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+}
+
+// src/themes/cosmos/palette.ts
+var colors = [];
+function add(hex2) {
+  colors.push(parseHexColor(hex2));
+  return colors.length - 1;
+}
+function addAll(table2) {
+  const out = {};
+  for (const key of Object.keys(table2)) out[key] = add(table2[key]);
+  return out;
+}
+var P = addAll({
+  space0: "#04050d",
+  space1: "#080b1a",
+  space2: "#0e1330",
+  space3: "#161c44",
+  starDim: "#46507a",
+  starMid: "#98a4d4",
+  starBright: "#ffffff",
+  dust0: "#6e6040",
+  dust1: "#b8a46c",
+  dust2: "#e8d9a0",
+  dust3: "#fff6d6",
+  ice0: "#1d3a72",
+  ice1: "#3b6fb4",
+  ice2: "#78bdea",
+  ice3: "#c4e8ff",
+  ice4: "#ffffff",
+  tail0: "#6a4a2a",
+  tail1: "#b08a4a",
+  tail2: "#e0c27a",
+  cream: "#f4e2b4",
+  creamMid: "#cdb27e",
+  creamDark: "#8a7656",
+  tan: "#dca86a",
+  tanMid: "#b0804a",
+  tanDark: "#76522f",
+  rust: "#c4743c",
+  rustMid: "#96532a",
+  rustDark: "#5a321d",
+  umber: "#8c4a2c",
+  umberMid: "#693520",
+  umberDark: "#3e2018",
+  atmosphere: "#ffedc9",
+  ringLight: "#eadcb4",
+  ringMid: "#b3a27a",
+  ringDark: "#6f6248",
+  sunWhite: "#fffbe6",
+  sunYellow: "#ffe36a",
+  sunOrange: "#ffa23a",
+  sunRed: "#e5612a",
+  coronaOrange: "#a8421f",
+  coronaRed: "#5e2218",
+  coronaFaint: "#33181c",
+  hole: "#000000",
+  holeRim: "#171726",
+  hot0: "#fff8e2",
+  hot1: "#ffd75e",
+  hot2: "#ff9a2e",
+  hot3: "#d9461f",
+  hot4: "#7a1f18",
+  hot5: "#3a1214"
+});
+var BASE_COLORS = colors.slice();
+
+// src/themes/cosmos/space.ts
+var WIDTH2 = 160;
+var HEIGHT2 = 120;
+var CENTER_X2 = 80;
+var CENTER_Y = 50;
+function backdrop(canvas, rng) {
+  const patches = Array.from({ length: 3 }, () => ({
+    x: rng.range(10, 150),
+    y: rng.range(8, 100),
+    rx: rng.range(28, 46),
+    ry: rng.range(14, 24)
+  }));
+  for (let y = 0; y < HEIGHT2; y++) {
+    for (let x = 0; x < WIDTH2; x++) {
+      let glow2 = 0;
+      for (const p of patches) {
+        const d = Math.hypot((x - p.x) / p.rx, (y - p.y) / p.ry);
+        glow2 = Math.max(glow2, 1 - d);
+      }
+      let color = P.space0;
+      if (glow2 > 0) {
+        const level = glow2 * 1.7;
+        if (level > bayer4(x, y) + 0.5) color = P.space3;
+        else if (level > bayer4(x, y)) color = P.space2;
+      }
+      canvas.set(x, y, color);
+    }
+  }
+}
+function placeStars(rng, count = 70) {
+  return Array.from({ length: count }, () => {
+    const roll = rng.float();
+    return {
+      x: rng.int(1, WIDTH2 - 2),
+      y: rng.int(1, HEIGHT2 - 2),
+      level: roll < 0.7 ? 0 : roll < 0.93 ? 1 : 2
+    };
+  });
+}
+var LEVEL_COLOR = [P.starDim, P.starMid, P.starBright];
+function paintStar(canvas, star2, bright = star2.level) {
+  const color = LEVEL_COLOR[bright];
+  canvas.set(star2.x, star2.y, color);
+  if (star2.level === 2 && bright === 2) {
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) canvas.set(star2.x + dx, star2.y + dy, P.starMid);
+  }
+}
+function paintSpace(canvas, rng) {
+  backdrop(canvas, rng.fork("nebula"));
+  const stars = placeStars(rng.fork("stars"));
+  for (const s of stars) paintStar(canvas, s);
+  return stars;
+}
+
+// src/themes/cosmos/bodies.ts
+var STAGE_NAMES = ["dust", "comet", "planet", "star", "black hole"];
+var LIGHT = normalize([-0.55, -0.6, 0.58]);
+function normalize(v) {
+  const n = Math.hypot(v[0], v[1], v[2]);
+  return v.map((c) => c / n);
+}
+function glow(canvas, cx, cy, inner, outer, color, strength = 1) {
+  const reach = Math.ceil(outer);
+  for (let y = -reach; y <= reach; y++) {
+    for (let x = -reach; x <= reach; x++) {
+      const d = Math.hypot(x, y);
+      if (d < inner || d > outer) continue;
+      const density = (1 - (d - inner) / (outer - inner)) ** 1.6 * strength;
+      if (density > bayer4(cx + x, cy + y)) canvas.set(cx + x, cy + y, color);
+    }
+  }
+}
+function dust(canvas, rng) {
+  glow(canvas, CENTER_X2, CENTER_Y, 1, 8, P.dust0, 1);
+  glow(canvas, CENTER_X2, CENTER_Y, 1, 5, P.dust1, 0.8);
+  canvas.fillRect(CENTER_X2 - 1, CENTER_Y - 1, 3, 3, P.dust2);
+  canvas.set(CENTER_X2 - 1, CENTER_Y - 1, P.dust3);
+  canvas.set(CENTER_X2, CENTER_Y, P.dust3);
+  for (let i = 0; i < 9; i++) {
+    const angle = rng.range(0, Math.PI * 2);
+    const dist = rng.range(7, 17);
+    canvas.set(CENTER_X2 + Math.cos(angle) * dist, CENTER_Y + Math.sin(angle) * dist * 0.7, i < 3 ? P.dust2 : P.dust0);
+  }
+}
+function comet(canvas, rng) {
+  const length = 54;
+  const dirX = Math.cos(-0.62);
+  const dirY = Math.sin(-0.62);
+  const normX = -dirY;
+  const normY = dirX;
+  const tail = (colors2, width, curve, spread, reach) => {
+    for (let t = 2; t < reach; t++) {
+      const fade = 1 - t / reach;
+      const w = width * (0.35 + 0.65 * fade) + 0.4;
+      for (let d = -w; d <= w; d += 0.5) {
+        const px = CENTER_X2 + dirX * t + normX * d + curve * t * t * 0.01 * normX;
+        const py = CENTER_Y + dirY * t + normY * d + curve * t * t * 0.01 * normY;
+        const strength = fade ** 1.2 * (1 - Math.abs(d) / (w + 0.6)) + (rng.float() - 0.5) * spread;
+        const pick = strength > 0.62 ? 0 : strength > 0.4 ? 1 : strength > 0.2 ? 2 : -1;
+        if (pick < 0 || strength < 0.2 + bayer4(Math.round(px), Math.round(py)) * 0.25) continue;
+        canvas.set(px, py, colors2[pick]);
+      }
+    }
+  };
+  tail([P.tail2, P.tail1, P.tail0], 5, 3.2, 0.1, length * 0.85);
+  tail([P.ice3, P.ice2, P.ice1], 3, 0, 0.08, length);
+  glow(canvas, CENTER_X2, CENTER_Y, 2, 9, P.ice1, 0.9);
+  glow(canvas, CENTER_X2, CENTER_Y, 2, 6, P.ice2, 0.9);
+  canvas.disc(CENTER_X2, CENTER_Y, 3, P.ice3);
+  canvas.set(CENTER_X2 + 2, CENTER_Y + 2, P.ice2);
+  canvas.set(CENTER_X2 + 2, CENTER_Y + 1, P.ice2);
+  canvas.set(CENTER_X2 + 1, CENTER_Y + 2, P.ice2);
+  canvas.disc(CENTER_X2 - 1, CENTER_Y - 1, 1, P.ice4);
+  for (let i = 0; i < 6; i++) {
+    const t = rng.range(6, length * 0.9);
+    canvas.set(CENTER_X2 + dirX * t + rng.range(-4, 4), CENTER_Y + dirY * t + rng.range(-4, 4), P.ice4);
+  }
+}
+var BANDS = [
+  { light: P.cream, mid: P.creamMid, dark: P.creamDark },
+  { light: P.tan, mid: P.tanMid, dark: P.tanDark },
+  { light: P.rust, mid: P.rustMid, dark: P.rustDark },
+  { light: P.umber, mid: P.umberMid, dark: P.umberDark }
+];
+var BAND_ORDER = [0, 1, 0, 2, 1, 3, 2, 1, 0, 1, 2, 3];
+function ring(canvas, radius, front) {
+  const tilt = -0.2;
+  const flatten = 0.27;
+  for (let y = -16; y <= 16; y++) {
+    for (let x = -34; x <= 34; x++) {
+      const ry = y - x * tilt * 0.45;
+      const rad2 = Math.hypot(x, ry / flatten);
+      if (rad2 < radius + 3 || rad2 > radius + 15) continue;
+      if (rad2 > radius + 8.5 && rad2 < radius + 10) continue;
+      const onFront = ry > 0;
+      if (onFront !== front) continue;
+      const color = rad2 < radius + 8.5 ? P.ringLight : rad2 < radius + 13 ? P.ringMid : P.ringDark;
+      canvas.set(CENTER_X2 + x, CENTER_Y + y, color);
+    }
+  }
+}
+function planet(canvas, rng) {
+  const r = 13;
+  const phase = rng.range(0, 6);
+  ring(canvas, r, false);
+  for (let y = -r; y <= r; y++) {
+    for (let x = -r; x <= r; x++) {
+      const d = Math.hypot(x, y);
+      if (d > r + 0.4) continue;
+      const nx = x / r;
+      const ny = y / r;
+      const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+      const lat = ny * 0.97 + nx * 0.22;
+      const wobble = Math.sin(nx * 5 + phase) * 0.05 + Math.sin(nx * 11 + ny * 3) * 0.02;
+      const slot = Math.floor((lat + wobble + 1) / 2 * BAND_ORDER.length);
+      const band = BANDS[BAND_ORDER[Math.min(BAND_ORDER.length - 1, Math.max(0, slot))]];
+      const lit = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2];
+      const level = lit + (bayer4(CENTER_X2 + x, CENTER_Y + y) - 0.5) * 0.22;
+      let color = level > 0.45 ? band.light : level > 0.08 ? band.mid : band.dark;
+      if (d > r - 1 && lit > 0.2) color = P.atmosphere;
+      canvas.set(CENTER_X2 + x, CENTER_Y + y, color);
+    }
+  }
+  ring(canvas, r, true);
+}
+function star(canvas, rng) {
+  const r = 13;
+  glow(canvas, CENTER_X2, CENTER_Y, r - 1, r + 17, P.coronaFaint, 1);
+  glow(canvas, CENTER_X2, CENTER_Y, r - 1, r + 11, P.coronaRed, 1);
+  glow(canvas, CENTER_X2, CENTER_Y, r - 1, r + 6, P.coronaOrange, 1);
+  for (const [dx, dy, len] of [[1, 0, 38], [-1, 0, 38], [0, 1, 30], [0, -1, 30]]) {
+    for (let t = r; t < len; t++) {
+      const fade = 1 - (t - r) / (len - r);
+      const color = fade > 0.6 ? P.sunYellow : fade > 0.3 ? P.sunOrange : P.coronaOrange;
+      if (fade > 0.15 + bayer4(CENTER_X2 + dx * t, CENTER_Y + dy * t) * 0.3) canvas.set(CENTER_X2 + dx * t, CENTER_Y + dy * t, color);
+    }
+  }
+  for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    for (let t = r; t < r + 11; t++) if (t < r + 4 || t % 2 === 0) canvas.set(CENTER_X2 + dx * t * 0.72, CENTER_Y + dy * t * 0.72, P.sunOrange);
+  }
+  for (let y = -r; y <= r; y++) {
+    for (let x = -r; x <= r; x++) {
+      const d = Math.hypot(x, y) / r;
+      if (d > 1.03) continue;
+      const grain = (rng.float() - 0.5) * 0.28;
+      const heat = 1 - d * d * 0.85 + grain;
+      const color = heat > 0.78 ? P.sunWhite : heat > 0.5 ? P.sunYellow : heat > 0.25 ? P.sunOrange : P.sunRed;
+      canvas.set(CENTER_X2 + x, CENTER_Y + y, color);
+    }
+  }
+}
+function blackHole(canvas) {
+  const r = 11;
+  const flatten = 0.26;
+  const hotness = (rad2, x) => {
+    const boost = x < 0 ? 0.08 : -0.06;
+    return 1 - (rad2 - 13) / 20 + boost;
+  };
+  const accretion = (front) => {
+    for (let y = -14; y <= 14; y++) {
+      for (let x = -34; x <= 34; x++) {
+        const ry = y + x * 0.1;
+        const rad2 = Math.hypot(x, ry / flatten);
+        if (rad2 < 13 || rad2 > 33) continue;
+        if (ry > 0 !== front) continue;
+        const h = hotness(rad2, x) + (bayer4(CENTER_X2 + x, CENTER_Y + y) - 0.5) * 0.18;
+        const color = h > 0.85 ? P.hot0 : h > 0.65 ? P.hot1 : h > 0.45 ? P.hot2 : h > 0.25 ? P.hot3 : h > 0.08 ? P.hot4 : P.hot5;
+        if (h > 0.02) canvas.set(CENTER_X2 + x, CENTER_Y + y, color);
+      }
+    }
+  };
+  accretion(false);
+  canvas.disc(CENTER_X2, CENTER_Y, r, P.hole);
+  canvas.set(CENTER_X2, CENTER_Y - r, P.holeRim);
+  for (let a = 0; a < 360; a += 1) {
+    const rad2 = a * Math.PI / 180;
+    const upper = Math.sin(rad2) < -0.15;
+    if (!upper) continue;
+    const reach = r + 2;
+    canvas.set(CENTER_X2 + Math.cos(rad2) * reach, CENTER_Y + Math.sin(rad2) * reach, Math.abs(Math.cos(rad2)) < 0.6 ? P.hot0 : P.hot1);
+    canvas.set(CENTER_X2 + Math.cos(rad2) * (reach + 1), CENTER_Y + Math.sin(rad2) * (reach + 1), Math.abs(Math.cos(rad2)) < 0.5 ? P.hot2 : P.hot3);
+  }
+  accretion(true);
+}
+function paintBody(canvas, rng, stage) {
+  switch (stage) {
+    case 0:
+      return dust(canvas, rng);
+    case 1:
+      return comet(canvas, rng);
+    case 2:
+      return planet(canvas, rng);
+    case 3:
+      return star(canvas, rng);
+    default:
+      return blackHole(canvas);
+  }
+}
+
+// src/themes/cosmos/stage.ts
+var DEFAULT_THRESHOLDS = [30, 135, 600, 2700];
+function parseThresholds(text) {
+  const parts = text.split(",").map((s) => s.trim());
+  const values = parts.map((s) => /^\d+$/.test(s) ? Number(s) : Number.NaN);
+  const ok = values.length === STAGE_NAMES.length - 1 && values.every((v, i) => v >= 1 && (i === 0 || v > values[i - 1]));
+  if (!ok) throw new RangeError("thresholds must be four increasing whole numbers such as 30,135,600,2700");
+  return values;
+}
+function stageIndex(total, thresholds = DEFAULT_THRESHOLDS) {
+  let stage = 0;
+  for (const limit of thresholds) if (total >= limit) stage++;
+  return stage;
+}
+
+// src/themes/cosmos/index.ts
+var cosmos = {
+  name: "cosmos",
+  description: "A body that evolves from dust to comet, planet, star and black hole as your year grows.",
+  render(activity, options) {
+    const canvas = new Canvas(WIDTH2, HEIGHT2);
+    const rng = new Rng(`cosmos:${activity.login.toLowerCase()}`);
+    paintSpace(canvas, rng.fork("space"));
+    paintBody(canvas, rng.fork("body"), stageIndex(activity.total, options?.thresholds));
+    return { width: WIDTH2, height: HEIGHT2, palette: [...BASE_COLORS], frames: [canvas.pixels], delayMs: 100 };
+  }
+};
+
 // src/themes/index.ts
-var ALL = [bonsai];
+var ALL = [bonsai, cosmos];
 var DEFAULT_THEME = "bonsai";
 function themeNames() {
   return ALL.map((t) => t.name);
@@ -1049,8 +1387,8 @@ function getTheme(name) {
 // src/generate.ts
 var DEFAULT_SCALE = 4;
 var MAX_SCALE = 8;
-function renderGif(activity, scale, themeName = DEFAULT_THEME) {
-  const animation = getTheme(themeName).render(activity);
+function renderGif(activity, scale, themeName = DEFAULT_THEME, options = {}) {
+  const animation = getTheme(themeName).render(activity, options);
   return encodeGif({
     width: animation.width * scale,
     height: animation.height * scale,
@@ -1081,7 +1419,7 @@ async function generate(options) {
   }
   const theme = getTheme(options.theme ?? DEFAULT_THEME).name;
   const activity = await loadActivity(options);
-  const gif = renderGif(activity, scale, theme);
+  const gif = renderGif(activity, scale, theme, { thresholds: options.thresholds });
   mkdirSync(dirname(options.out), { recursive: true });
   writeFileSync(options.out, gif);
   return { path: options.out, bytes: gif.length, login: activity.login };
@@ -1100,6 +1438,7 @@ async function runAction(env, log, fetchImpl) {
       user,
       out: input(env, "out") || "activity.gif",
       theme: input(env, "theme") || void 0,
+      thresholds: input(env, "thresholds") ? parseThresholds(input(env, "thresholds")) : void 0,
       scale: Number(input(env, "scale") || DEFAULT_SCALE),
       token,
       fetchImpl
