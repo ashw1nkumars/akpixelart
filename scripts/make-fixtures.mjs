@@ -46,6 +46,18 @@ const accounts = {
     count: (i, weekend, rand) => (i >= DAYS - 12 ? 0 : rand() < 0.04 ? 1 + Math.floor(rand() * 3) : 0),
     repositories: repos([["Python", "#3572A5", 52000]]),
   },
+  comet: {
+    login: "comet-cass",
+    seed: 44,
+    count: (i, weekend, rand) => (i >= DAYS - 3 ? 1 + Math.floor(rand() * 2) : rand() < (weekend ? 0.05 : 0.2) ? 1 + Math.floor(rand() * 3) : 0),
+    repositories: repos([["Python", "#3572A5", 64000], ["Jupyter Notebook", "#DA5B0B", 30000]], [["Go", "#00ADD8", 21000]]),
+  },
+  planet: {
+    login: "planet-pia",
+    seed: 55,
+    count: (i, weekend, rand) => (i >= DAYS - 9 ? 1 + Math.floor(rand() * 4) : rand() < (weekend ? 0.15 : 0.5) ? 1 + Math.floor(rand() * 5) : 0),
+    repositories: repos([["Ruby", "#701516", 120000], ["HTML", "#e34c26", 40000]], [["Ruby", "#701516", 60000], ["JavaScript", "#f1e05a", 25000]]),
+  },
   medium: {
     login: "steady-sky",
     seed: 22,
