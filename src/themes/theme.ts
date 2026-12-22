@@ -11,9 +11,15 @@ export interface Animation {
   delayMs: number;
 }
 
+/** Settings a theme may read; themes ignore the ones that do not apply to them. */
+export interface ThemeOptions {
+  /** Contributions at which the cosmos body moves to its next stage. */
+  thresholds?: readonly number[];
+}
+
 /** A way of drawing an activity. A new theme only needs to implement this and be registered. */
 export interface Theme {
   name: string;
   description: string;
-  render(activity: Activity): Animation;
+  render(activity: Activity, options?: ThemeOptions): Animation;
 }
