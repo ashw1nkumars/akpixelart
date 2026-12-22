@@ -4,9 +4,9 @@ import type { Theme } from "./theme.js";
 
 export type { Animation, Theme, ThemeOptions } from "./theme.js";
 
-const ALL: readonly Theme[] = [bonsai, cosmos];
+const ALL: readonly Theme[] = [cosmos, bonsai];
 
-export const DEFAULT_THEME = "bonsai";
+export const DEFAULT_THEME = "cosmos";
 
 export function themeNames(): string[] {
   return ALL.map((t) => t.name);
