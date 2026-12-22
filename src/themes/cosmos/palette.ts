@@ -71,6 +71,43 @@ export const P = addAll({
   hot3: "#d9461f",
   hot4: "#7a1f18",
   hot5: "#3a1214",
+
+  streakDim: "#6a5a2a",
+  streakMid: "#d9b84a",
+  streakBright: "#fff2a8",
+
+  text: "#e6ebff",
+  textShadow: "#04050d",
+  accentDust: "#e8d9a0",
+  accentComet: "#78bdea",
+  accentPlanet: "#dca86a",
+  accentStar: "#ffe36a",
+  accentHole: "#ff9a2e",
 });
 
+/** Readout color for each stage name, in stage order. */
+export const ACCENTS: readonly number[] = [P.accentDust, P.accentComet, P.accentPlanet, P.accentStar, P.accentHole];
+
 export const BASE_COLORS: readonly Rgb[] = colors.slice();
+
+const FALLBACK_PARTICLE: Rgb = [143, 180, 255];
+
+/** dim, mid, bright for one particle color: mid is kept light enough to show on black. */
+function particleRamp([r, g, b]: Rgb): [Rgb, Rgb, Rgb] {
+  const lift = Math.max(1, 150 / Math.max(r, g, b, 1));
+  const mid: Rgb = [Math.min(255, r * lift), Math.min(255, g * lift), Math.min(255, b * lift)].map(Math.round) as unknown as Rgb;
+  const mix = (c: Rgb, to: number, amount: number): Rgb =>
+    [0, 1, 2].map((i) => Math.round(c[i]! + (to - c[i]!) * amount)) as unknown as Rgb;
+  return [mix(mid, 20, 0.55), mid, mix(mid, 255, 0.6)];
+}
+
+/**
+ * Palette slots for the particles: three shades for each language color, appended after the
+ * fixed colors. `ramps[i]` holds the dim, mid and bright indices for language i.
+ */
+export function particlePalette(languageColors: readonly Rgb[]): { colors: Rgb[]; ramps: number[][] } {
+  const source = languageColors.length > 0 ? languageColors.slice(0, 3) : [FALLBACK_PARTICLE];
+  const colors: Rgb[] = [...BASE_COLORS];
+  const ramps = source.map((c) => particleRamp(c).map((shade) => colors.push(shade) - 1));
+  return { colors, ramps };
+}

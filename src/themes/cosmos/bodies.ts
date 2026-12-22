@@ -7,6 +7,8 @@ import { CENTER_X as CX, CENTER_Y as CY } from "./space.js";
 export const STAGE_NAMES = ["dust", "comet", "planet", "star", "black hole"] as const;
 export type StageName = (typeof STAGE_NAMES)[number];
 
+const TAU = Math.PI * 2;
+
 /** Light comes from the upper left for every lit body. */
 const LIGHT = normalize([-0.55, -0.6, 0.58]);
 
@@ -29,21 +31,22 @@ function glow(canvas: Canvas, cx: number, cy: number, inner: number, outer: numb
 }
 
 /** A speck of dust: a tiny warm core with a few motes drifting nearby. */
-function dust(canvas: Canvas, rng: Rng): void {
-  glow(canvas, CX, CY, 1, 8, P.dust0, 1);
-  glow(canvas, CX, CY, 1, 5, P.dust1, 0.8);
+function dust(canvas: Canvas, rng: Rng, t: number): void {
+  const pulse = 0.8 + 0.2 * Math.sin(TAU * 2 * t);
+  glow(canvas, CX, CY, 1, 8, P.dust0, pulse);
+  glow(canvas, CX, CY, 1, 5, P.dust1, 0.8 * pulse);
   canvas.fillRect(CX - 1, CY - 1, 3, 3, P.dust2);
   canvas.set(CX - 1, CY - 1, P.dust3);
   canvas.set(CX, CY, P.dust3);
   for (let i = 0; i < 9; i++) {
-    const angle = rng.range(0, Math.PI * 2);
+    const angle = rng.range(0, TAU) + TAU * t;
     const dist = rng.range(7, 17);
     canvas.set(CX + Math.cos(angle) * dist, CY + Math.sin(angle) * dist * 0.7, i < 3 ? P.dust2 : P.dust0);
   }
 }
 
 /** A comet: a bright icy head with a straight blue ion tail and a curved golden dust tail. */
-function comet(canvas: Canvas, rng: Rng): void {
+function comet(canvas: Canvas, rng: Rng, t: number): void {
   const length = 54;
   const dirX = Math.cos(-0.62);
   const dirY = Math.sin(-0.62);
@@ -65,8 +68,9 @@ function comet(canvas: Canvas, rng: Rng): void {
   };
   tail([P.tail2, P.tail1, P.tail0], 5, 3.2, 0.1, length * 0.85);
   tail([P.ice3, P.ice2, P.ice1], 3, 0, 0.08, length);
-  glow(canvas, CX, CY, 2, 9, P.ice1, 0.9);
-  glow(canvas, CX, CY, 2, 6, P.ice2, 0.9);
+  const pulse = 0.85 + 0.15 * Math.sin(TAU * 2 * t);
+  glow(canvas, CX, CY, 2, 9, P.ice1, pulse);
+  glow(canvas, CX, CY, 2, 6, P.ice2, pulse);
   canvas.disc(CX, CY, 3, P.ice3);
   canvas.set(CX + 2, CY + 2, P.ice2);
   canvas.set(CX + 2, CY + 1, P.ice2);
@@ -110,7 +114,7 @@ function ring(canvas: Canvas, radius: number, front: boolean): void {
 }
 
 /** A banded gas giant with a ring, shaded from the upper left. */
-function planet(canvas: Canvas, rng: Rng): void {
+function planet(canvas: Canvas, rng: Rng, t: number): void {
   const r = 13;
   const phase = rng.range(0, 6);
   ring(canvas, r, false);
@@ -122,7 +126,7 @@ function planet(canvas: Canvas, rng: Rng): void {
       const ny = y / r;
       const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
       const lat = ny * 0.97 + nx * 0.22;
-      const wobble = Math.sin(nx * 5 + phase) * 0.05 + Math.sin(nx * 11 + ny * 3) * 0.02;
+      const wobble = Math.sin(nx * 5 + phase + TAU * t) * 0.05 + Math.sin(nx * 11 + ny * 3) * 0.02;
       const slot = Math.floor(((lat + wobble + 1) / 2) * BAND_ORDER.length);
       const band = BANDS[BAND_ORDER[Math.min(BAND_ORDER.length - 1, Math.max(0, slot))]!]!;
       const lit = nx * LIGHT[0]! + ny * LIGHT[1]! + nz * LIGHT[2]!;
@@ -136,26 +140,31 @@ function planet(canvas: Canvas, rng: Rng): void {
 }
 
 /** A sun: limb-darkened granulating disc, a dithered corona and four diffraction spikes. */
-function star(canvas: Canvas, rng: Rng): void {
+function star(canvas: Canvas, rng: Rng, t: number): void {
   const r = 13;
-  glow(canvas, CX, CY, r - 1, r + 17, P.coronaFaint, 1);
-  glow(canvas, CX, CY, r - 1, r + 11, P.coronaRed, 1);
-  glow(canvas, CX, CY, r - 1, r + 6, P.coronaOrange, 1);
+  const pulse = 0.9 + 0.1 * Math.sin(TAU * 2 * t);
+  const flare = Math.round(3 * Math.sin(TAU * 2 * t));
+  glow(canvas, CX, CY, r - 1, r + 17, P.coronaFaint, pulse);
+  glow(canvas, CX, CY, r - 1, r + 11, P.coronaRed, pulse);
+  glow(canvas, CX, CY, r - 1, r + 6, P.coronaOrange, pulse);
   for (const [dx, dy, len] of [[1, 0, 38], [-1, 0, 38], [0, 1, 30], [0, -1, 30]] as const) {
-    for (let t = r; t < len; t++) {
-      const fade = 1 - (t - r) / (len - r);
+    const reach = len + flare;
+    for (let t = r; t < reach; t++) {
+      const fade = 1 - (t - r) / (reach - r);
       const color = fade > 0.6 ? P.sunYellow : fade > 0.3 ? P.sunOrange : P.coronaOrange;
       if (fade > 0.15 + bayer4(CX + dx * t, CY + dy * t) * 0.3) canvas.set(CX + dx * t, CY + dy * t, color);
     }
   }
   for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
-    for (let t = r; t < r + 11; t++) if (t < r + 4 || t % 2 === 0) canvas.set(CX + dx * t * 0.72, CY + dy * t * 0.72, P.sunOrange);
+    for (let k = r; k < r + 11; k++) if (k < r + 4 || k % 2 === 0) canvas.set(CX + dx * k * 0.72, CY + dy * k * 0.72, P.sunOrange);
   }
   for (let y = -r; y <= r; y++) {
     for (let x = -r; x <= r; x++) {
       const d = Math.hypot(x, y) / r;
       if (d > 1.03) continue;
-      const grain = (rng.float() - 0.5) * 0.28;
+      const u = rng.float();
+      // Each pixel shimmers on its own phase, twice per loop.
+      const grain = (u - 0.5) * 0.24 + 0.09 * Math.sin(TAU * 2 * t + u * TAU);
       const heat = 1 - d * d * 0.85 + grain;
       const color = heat > 0.78 ? P.sunWhite : heat > 0.5 ? P.sunYellow : heat > 0.25 ? P.sunOrange : P.sunRed;
       canvas.set(CX + x, CY + y, color);
@@ -167,13 +176,14 @@ function star(canvas: Canvas, rng: Rng): void {
  * A black hole: a dark disc, a bright accretion disc seen at a slant that passes in front of it,
  * and a thin arc of lensed light hugging the top.
  */
-function blackHole(canvas: Canvas): void {
+function blackHole(canvas: Canvas, t: number): void {
   const r = 11;
   const flatten = 0.26;
-  const hotness = (rad: number, x: number): number => {
-    // The approaching side (left) runs hotter.
+  const hotness = (rad: number, x: number, ry: number): number => {
+    // The approaching side (left) runs hotter; three bright lobes circle the disc twice per loop.
     const boost = x < 0 ? 0.08 : -0.06;
-    return 1 - (rad - 13) / 20 + boost;
+    const swirl = 0.13 * Math.sin(3 * Math.atan2(ry / flatten, x) - TAU * 2 * t);
+    return 1 - (rad - 13) / 20 + boost + swirl;
   };
   const accretion = (front: boolean): void => {
     for (let y = -14; y <= 14; y++) {
@@ -182,7 +192,7 @@ function blackHole(canvas: Canvas): void {
         const rad = Math.hypot(x, ry / flatten);
         if (rad < 13 || rad > 33) continue;
         if ((ry > 0) !== front) continue;
-        const h = hotness(rad, x) + (bayer4(CX + x, CY + y) - 0.5) * 0.18;
+        const h = hotness(rad, x, ry) + (bayer4(CX + x, CY + y) - 0.5) * 0.18;
         const color = h > 0.85 ? P.hot0 : h > 0.65 ? P.hot1 : h > 0.45 ? P.hot2 : h > 0.25 ? P.hot3 : h > 0.08 ? P.hot4 : P.hot5;
         if (h > 0.02) canvas.set(CX + x, CY + y, color);
       }
@@ -203,17 +213,18 @@ function blackHole(canvas: Canvas): void {
   accretion(true);
 }
 
-export function paintBody(canvas: Canvas, rng: Rng, stage: number): void {
+/** Paints the body for a stage at loop position `t` in [0, 1); every motion repeats a whole number of times per loop. */
+export function paintBody(canvas: Canvas, rng: Rng, stage: number, t = 0): void {
   switch (stage) {
     case 0:
-      return dust(canvas, rng);
+      return dust(canvas, rng, t);
     case 1:
-      return comet(canvas, rng);
+      return comet(canvas, rng, t);
     case 2:
-      return planet(canvas, rng);
+      return planet(canvas, rng, t);
     case 3:
-      return star(canvas, rng);
+      return star(canvas, rng, t);
     default:
-      return blackHole(canvas);
+      return blackHole(canvas, t);
   }
 }
