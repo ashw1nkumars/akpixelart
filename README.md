@@ -1,10 +1,9 @@
 # akpixelart
 
-Your GitHub activity, grown as an animated pixel-art bonsai for your profile README.
-
-In Japanese folklore, spirits live in old trees. Here the tree grows with your
-contributions, the leaves take the colors of your languages, and the little spirits turn up
-when you keep a streak alive.
+Your GitHub activity as animated pixel art for your profile README. Artwork comes in themes,
+chosen with `--theme` or the Action's `theme` input. The only theme so far is `bonsai`: a tree
+that grows with your contributions, with leaves in the colors of your languages and little
+spirits (the tree spirits of Japanese folklore) that turn up when you keep a streak alive.
 
 | sparse account | medium account | heavy account |
 | --- | --- | --- |
@@ -42,7 +41,7 @@ jobs:
           git config user.name "akpixelart"
           git config user.email "akpixelart@users.noreply.github.com"
           git add activity.gif
-          git diff --cached --quiet || git commit -m "chore: grow the bonsai"
+          git diff --cached --quiet || git commit -m "chore: update activity art"
           git push
 ```
 
@@ -57,6 +56,7 @@ Inputs:
 | input | default | meaning |
 | --- | --- | --- |
 | `user` | owner of the repository running the workflow | GitHub login to draw |
+| `theme` | `bonsai` | artwork to draw |
 | `out` | `activity.gif` | path of the GIF to write |
 | `scale` | `4` | whole-number pixel scale, 1 to 8 |
 | `token` | `github.token` | token used to read contributions |
@@ -83,6 +83,7 @@ node dist/cli.js render --fixture fixtures/medium.json --out activity.gif --scal
 | --- | --- |
 | `--user` | GitHub login to draw. The token is read from `GITHUB_TOKEN` |
 | `--fixture` | a saved GraphQL response to draw instead of calling the API |
+| `--theme` | artwork to draw (default `bonsai`) |
 | `--out` | where to write the GIF (default `activity.gif`) |
 | `--scale` | whole-number pixel scale from 1 to 8 (default 4) |
 
@@ -115,11 +116,12 @@ not end the current streak, since that day may not be over yet.
   compression, looping with per-frame delays. Frames after the first store only the rectangle
   that changed. Its tests decode the output with `omggif` (a dev dependency only) and compare
   every pixel.
-- `src/art/` holds the seeded PRNG, the pixel canvas and the bonsai: tree geometry in `tree.ts`,
-  painting in `paint.ts`, the animation in `scene.ts` and `motion.ts`.
+- `src/art/` holds the pieces every theme shares: the seeded PRNG, the pixel canvas and color helpers.
+- `src/themes/` has one folder per theme behind a small `Theme` interface (a name and a function
+  from activity to animation) and a registry. `bonsai/` holds the tree: geometry in `tree.ts`,
+  painting in `paint.ts`, the animation in `scene.ts` and `motion.ts`, the mapping in `mapping.ts`.
 - `src/github/` is the GraphQL query, a validating parser for the response and the streak
   computation.
-- `src/mapping.ts` turns an activity into scene parameters.
 - There are no runtime dependencies. `dist/` is committed so the Action can run from a checkout,
   and CI fails if it is out of date.
 

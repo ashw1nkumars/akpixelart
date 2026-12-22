@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildPalette, C, leafRamp, MAX_LEAF_GROUPS } from "../../src/art/palette.js";
-import { swayOffset } from "../../src/art/motion.js";
-import { renderAnimation, type SceneParams } from "../../src/art/scene.js";
-import { WIDTH } from "../../src/art/stage.js";
-import { generateTree } from "../../src/art/tree.js";
+import { buildPalette, C, leafRamp, MAX_LEAF_GROUPS } from "../../../src/themes/bonsai/palette.js";
+import { swayOffset } from "../../../src/themes/bonsai/motion.js";
+import { renderAnimation, type SceneParams } from "../../../src/themes/bonsai/scene.js";
+import { WIDTH } from "../../../src/themes/bonsai/stage.js";
+import { generateTree } from "../../../src/themes/bonsai/tree.js";
 
 const base: SceneParams = {
   seed: "synthetic-user",

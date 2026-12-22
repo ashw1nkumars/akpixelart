@@ -1,6 +1,6 @@
 import { CENTER_X, SOIL_Y, WIDTH } from "./stage.js";
 import { MAX_LEAF_GROUPS } from "./palette.js";
-import { Rng } from "./prng.js";
+import { Rng } from "../../art/prng.js";
 
 export interface Pt {
   x: number;

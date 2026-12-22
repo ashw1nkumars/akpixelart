@@ -1,6 +1,6 @@
-import { Canvas } from "./canvas.js";
+import { Canvas } from "../../art/canvas.js";
 import { C, type Weather } from "./palette.js";
-import type { Rng } from "./prng.js";
+import type { Rng } from "../../art/prng.js";
 
 export const WIDTH = 160;
 export const HEIGHT = 120;

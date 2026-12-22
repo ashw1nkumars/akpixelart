@@ -2,21 +2,23 @@ import { realpathSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_SCALE, generate, MAX_SCALE } from "./generate.js";
+import { DEFAULT_THEME, themeNames } from "./themes/index.js";
 import { ActivityError } from "./github/index.js";
 
 export const VERSION = "0.1.0";
 
-const USAGE = `akpixelart - your GitHub activity as a pixel-art bonsai
+const USAGE = `akpixelart - your GitHub activity as animated pixel art
 
 Usage:
-  akpixelart render --user <login> [--out activity.gif] [--scale ${DEFAULT_SCALE}]
-  akpixelart render --fixture <file.json> [--out activity.gif] [--scale ${DEFAULT_SCALE}]
+  akpixelart render --user <login> [--theme <name>] [--out activity.gif] [--scale ${DEFAULT_SCALE}]
+  akpixelart render --fixture <file.json> [--theme <name>] [--out activity.gif]
   akpixelart --version
   akpixelart --help
 
 Options:
   --user     GitHub login to draw. Reads the token from GITHUB_TOKEN.
   --fixture  Saved GraphQL response to draw instead of calling the API.
+  --theme    Artwork to draw: ${themeNames().join(", ")} (default ${DEFAULT_THEME}).
   --out      Where to write the GIF (default activity.gif).
   --scale    Whole-number pixel scale, 1 to ${MAX_SCALE} (default ${DEFAULT_SCALE}).
 `;
@@ -39,6 +41,7 @@ async function render(args: string[], io: CliIo, ctx: CliContext): Promise<numbe
       options: {
         user: { type: "string" },
         fixture: { type: "string" },
+        theme: { type: "string", default: DEFAULT_THEME },
         out: { type: "string", default: "activity.gif" },
         scale: { type: "string", default: String(DEFAULT_SCALE) },
       },
@@ -57,6 +60,7 @@ async function render(args: string[], io: CliIo, ctx: CliContext): Promise<numbe
       user: values.user,
       fixture: values.fixture,
       out: values.out ?? "activity.gif",
+      theme: values.theme,
       scale: Number(values.scale),
       token: ctx.env.GITHUB_TOKEN,
       fetchImpl: ctx.fetchImpl,

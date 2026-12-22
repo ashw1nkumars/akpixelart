@@ -17,6 +17,7 @@ export async function runAction(env: Env, log: (line: string) => void, fetchImpl
     const result = await generate({
       user,
       out: input(env, "out") || "activity.gif",
+      theme: input(env, "theme") || undefined,
       scale: Number(input(env, "scale") || DEFAULT_SCALE),
       token,
       fetchImpl,

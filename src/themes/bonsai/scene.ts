@@ -1,5 +1,6 @@
-import type { Rgb } from "../gif/index.js";
-import { Canvas } from "./canvas.js";
+import type { Rgb } from "../../gif/index.js";
+import type { Animation } from "../theme.js";
+import { Canvas } from "../../art/canvas.js";
 import { swayOffset, swayTree } from "./motion.js";
 import { buildPalette, LEAF_LIGHT, LEAF_MID, leafColor, MAX_LEAF_GROUPS, C, type Weather } from "./palette.js";
 import {
@@ -12,7 +13,7 @@ import {
   type Blossom,
   type Faller,
 } from "./paint.js";
-import { Rng } from "./prng.js";
+import { Rng } from "../../art/prng.js";
 import { HEIGHT, paintStage, SOIL_Y, WIDTH } from "./stage.js";
 import { generateTree, type Pad, type Perch, type Tree } from "./tree.js";
 
@@ -28,15 +29,6 @@ export interface SceneParams {
   /** How many spirits sit in the tree. */
   spirits: number;
   weather: Weather;
-}
-
-export interface Animation {
-  width: number;
-  height: number;
-  palette: Rgb[];
-  /** One palette-index image per frame; the last frame leads back into the first. */
-  frames: Uint8Array[];
-  delayMs: number;
 }
 
 export const MAX_SPIRITS = 6;

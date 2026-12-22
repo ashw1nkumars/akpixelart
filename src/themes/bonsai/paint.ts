@@ -1,6 +1,6 @@
-import { Canvas } from "./canvas.js";
+import { Canvas } from "../../art/canvas.js";
 import { C, LEAF_DARK, LEAF_LIGHT, LEAF_MID, leafColor } from "./palette.js";
-import type { Rng } from "./prng.js";
+import type { Rng } from "../../art/prng.js";
 import type { Limb, Pad, Pt } from "./tree.js";
 
 

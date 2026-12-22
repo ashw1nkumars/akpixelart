@@ -1,4 +1,4 @@
-import type { Rgb } from "../gif/index.js";
+import type { Rgb } from "../../gif/index.js";
 
 export type Weather = "clear" | "overcast";
 
