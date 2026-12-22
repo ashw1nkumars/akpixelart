@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_SCALE, generate, MAX_SCALE } from "./generate.js";
 import { DEFAULT_THEME, themeNames } from "./themes/index.js";
+import { parseThresholds } from "./themes/cosmos/stage.js";
 import { ActivityError } from "./github/index.js";
 
 export const VERSION = "0.1.0";
@@ -19,6 +20,7 @@ Options:
   --user     GitHub login to draw. Reads the token from GITHUB_TOKEN.
   --fixture  Saved GraphQL response to draw instead of calling the API.
   --theme    Artwork to draw: ${themeNames().join(", ")} (default ${DEFAULT_THEME}).
+  --thresholds  Cosmos stage limits as four increasing numbers (default 30,135,600,2700).
   --out      Where to write the GIF (default activity.gif).
   --scale    Whole-number pixel scale, 1 to ${MAX_SCALE} (default ${DEFAULT_SCALE}).
 `;
@@ -42,6 +44,7 @@ async function render(args: string[], io: CliIo, ctx: CliContext): Promise<numbe
         user: { type: "string" },
         fixture: { type: "string" },
         theme: { type: "string", default: DEFAULT_THEME },
+        thresholds: { type: "string" },
         out: { type: "string", default: "activity.gif" },
         scale: { type: "string", default: String(DEFAULT_SCALE) },
       },
@@ -61,6 +64,7 @@ async function render(args: string[], io: CliIo, ctx: CliContext): Promise<numbe
       fixture: values.fixture,
       out: values.out ?? "activity.gif",
       theme: values.theme,
+      thresholds: values.thresholds === undefined ? undefined : parseThresholds(values.thresholds),
       scale: Number(values.scale),
       token: ctx.env.GITHUB_TOKEN,
       fetchImpl: ctx.fetchImpl,

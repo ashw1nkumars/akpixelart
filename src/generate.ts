@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { scalePixels } from "./art/canvas.js";
 import { encodeGif } from "./gif/index.js";
 import { ActivityError, fetchActivity, parseActivity, type Activity } from "./github/index.js";
-import { DEFAULT_THEME, getTheme } from "./themes/index.js";
+import { DEFAULT_THEME, getTheme, type ThemeOptions } from "./themes/index.js";
 
 export const DEFAULT_SCALE = 4;
 export const MAX_SCALE = 8;
@@ -17,6 +17,8 @@ export interface GenerateOptions {
   scale?: number;
   /** Name of the theme to draw with. */
   theme?: string;
+  /** Stage thresholds for the cosmos theme. */
+  thresholds?: readonly number[];
   token?: string;
   fetchImpl?: typeof fetch;
 }
@@ -27,8 +29,13 @@ export interface Generated {
   login: string;
 }
 
-export function renderGif(activity: Activity, scale: number, themeName = DEFAULT_THEME): Uint8Array {
-  const animation = getTheme(themeName).render(activity);
+export function renderGif(
+  activity: Activity,
+  scale: number,
+  themeName = DEFAULT_THEME,
+  options: ThemeOptions = {},
+): Uint8Array {
+  const animation = getTheme(themeName).render(activity, options);
   return encodeGif({
     width: animation.width * scale,
     height: animation.height * scale,
@@ -62,7 +69,7 @@ export async function generate(options: GenerateOptions): Promise<Generated> {
   }
   const theme = getTheme(options.theme ?? DEFAULT_THEME).name;
   const activity = await loadActivity(options);
-  const gif = renderGif(activity, scale, theme);
+  const gif = renderGif(activity, scale, theme, { thresholds: options.thresholds });
   mkdirSync(dirname(options.out), { recursive: true });
   writeFileSync(options.out, gif);
   return { path: options.out, bytes: gif.length, login: activity.login };

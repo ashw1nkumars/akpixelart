@@ -9,9 +9,12 @@ inputs:
     description: GitHub login to draw. Defaults to the owner of the repository running the workflow.
     required: false
   theme:
-    description: Artwork to draw. Currently bonsai.
+    description: Artwork to draw, bonsai or cosmos.
     required: false
     default: bonsai
+  thresholds:
+    description: Cosmos stage limits as four increasing numbers, for example 30,135,600,2700.
+    required: false
   out:
     description: Path of the GIF to write.
     required: false

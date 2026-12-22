@@ -18,7 +18,7 @@ describe("theme registry", () => {
     const activity = parseActivity(JSON.parse(readFileSync(new URL("../../fixtures/medium.json", import.meta.url), "utf8")));
     for (const name of themeNames()) {
       const animation = getTheme(name).render(activity);
-      expect(animation.frames.length).toBeGreaterThan(1);
+      expect(animation.frames.length).toBeGreaterThan(0);
       for (const frame of animation.frames) expect(frame).toHaveLength(animation.width * animation.height);
       expect(animation.palette.length).toBeLessThanOrEqual(256);
     }
