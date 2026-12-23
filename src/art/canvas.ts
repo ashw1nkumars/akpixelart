@@ -1,4 +1,4 @@
-/** A fixed-size canvas of palette indices with the few primitives pixel art needs. */
+/** A fixed-size canvas of palette indices with the few primitives drawing needs. */
 export class Canvas {
   readonly pixels: Uint8Array;
 
