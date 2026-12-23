@@ -8,7 +8,7 @@ import { ActivityError } from "./github/index.js";
 
 export const VERSION = "0.1.0";
 
-const USAGE = `akpixelart - your GitHub activity as animated pixel art
+const USAGE = `akpixelart - your GitHub activity as an animated glyph field
 
 Usage:
   akpixelart render --user <login> [--theme <name>] [--out activity.gif] [--scale ${DEFAULT_SCALE}]
@@ -21,6 +21,8 @@ Options:
   --fixture  Saved GraphQL response to draw instead of calling the API.
   --theme    Artwork to draw: ${themeNames().join(", ")} (default ${DEFAULT_THEME}).
   --thresholds  Cosmos stage limits as four increasing numbers (default 30,135,600,2700).
+  --ink      Glyph color as hex (default #e9e9e9).
+  --background  Background color as hex (default #0a0a0c).
   --out      Where to write the GIF (default activity.gif).
   --scale    Whole-number pixel scale, 1 to ${MAX_SCALE} (default ${DEFAULT_SCALE}).
 `;
@@ -45,6 +47,8 @@ async function render(args: string[], io: CliIo, ctx: CliContext): Promise<numbe
         fixture: { type: "string" },
         theme: { type: "string", default: DEFAULT_THEME },
         thresholds: { type: "string" },
+        ink: { type: "string" },
+        background: { type: "string" },
         out: { type: "string", default: "activity.gif" },
         scale: { type: "string", default: String(DEFAULT_SCALE) },
       },
@@ -65,6 +69,8 @@ async function render(args: string[], io: CliIo, ctx: CliContext): Promise<numbe
       out: values.out ?? "activity.gif",
       theme: values.theme,
       thresholds: values.thresholds === undefined ? undefined : parseThresholds(values.thresholds),
+      ink: values.ink,
+      background: values.background,
       scale: Number(values.scale),
       token: ctx.env.GITHUB_TOKEN,
       fetchImpl: ctx.fetchImpl,

@@ -15,6 +15,10 @@ export interface Animation {
 export interface ThemeOptions {
   /** Contributions at which the cosmos body moves to its next stage. */
   thresholds?: readonly number[];
+  /** Ink color of the glyphs. */
+  ink?: Rgb;
+  /** Background color. */
+  background?: Rgb;
 }
 
 /** A way of drawing an activity. A new theme only needs to implement this and be registered. */

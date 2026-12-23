@@ -1,55 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { Canvas } from "../../src/art/canvas.js";
-import { drawText, textWidth } from "../../src/art/font.js";
+import { dotCount, glyph, glyphNames, GLYPH_H, GLYPH_W } from "../../src/art/font.js";
 
-function lit(canvas: Canvas): number {
-  return canvas.pixels.filter((p) => p === 1).length;
-}
-
-describe("font", () => {
-  it("measures text with one pixel between letters", () => {
-    expect(textWidth("")).toBe(0);
-    expect(textWidth("A")).toBe(3);
-    expect(textWidth("AB")).toBe(7);
-    expect(textWidth("AB", 2)).toBe(14);
+describe("dot font", () => {
+  it("has every glyph on a 5x7 grid", () => {
+    expect(GLYPH_W * GLYPH_H).toBe(35);
+    for (const name of glyphNames()) expect(glyph(name)).toHaveLength(35);
   });
 
-  it("draws glyphs in their cell and nowhere else", () => {
-    const c = new Canvas(20, 8);
-    drawText(c, "T", 2, 1, 1);
-    expect(lit(c)).toBe(7);
-    expect([c.get(2, 1), c.get(3, 1), c.get(4, 1), c.get(3, 5)]).toEqual([1, 1, 1, 1]);
-    expect(c.get(2, 2)).toBe(0);
+  it("covers digits, capital letters and the texture symbols", () => {
+    for (const ch of "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ=+/\\<>{}[]();:#*%") expect(glyph(ch), ch).toBeDefined();
+    for (const name of ["@diamond", "@ring", "@bars", "@hatch", "@bullet"]) expect(glyph(name), name).toBeDefined();
   });
 
-  it("scales glyphs and skips unknown characters", () => {
-    const small = new Canvas(30, 12);
-    const big = new Canvas(30, 12);
-    drawText(small, "E5", 0, 0, 1);
-    drawText(big, "E5", 0, 0, 1, 2);
-    expect(lit(big)).toBe(lit(small) * 4);
-    const c = new Canvas(10, 8);
-    drawText(c, "~", 0, 0, 1);
-    expect(lit(c)).toBe(0);
+  it("looks letters up in upper case and gives each glyph at least one dot", () => {
+    expect(glyph("t")).toEqual(glyph("T"));
+    expect(glyph("\u00e9")).toBeUndefined();
+    for (const name of glyphNames()) expect(dotCount(glyph(name)!)).toBeGreaterThan(0);
   });
 
-  it("is case-insensitive and gives every letter and digit a distinct shape", () => {
-    const shape = (ch: string) => {
-      const c = new Canvas(5, 5);
-      drawText(c, ch, 0, 0, 1);
-      return Array.from(c.pixels).join("");
-    };
-    expect(shape("a")).toBe(shape("A"));
-    const all = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"].map(shape);
-    expect(new Set(all).size).toBe(all.length);
-  });
-
-  it("draws N with a diagonal and no top bar, and measures wide letters", () => {
-    const c = new Canvas(5, 5);
-    drawText(c, "N", 0, 0, 1);
-    const rows = Array.from({ length: 5 }, (_, y) => Array.from({ length: 5 }, (_, x) => c.get(x, y)).join(""));
-    expect(rows).toEqual(["10001", "11001", "10101", "10011", "10001"]);
-    expect(textWidth("N")).toBe(5);
-    expect(textWidth("NA")).toBe(9);
+  it("draws T as a bar over a stem", () => {
+    const rows = [0, 1, 2, 3, 4, 5, 6].map((r) => glyph("T")!.slice(r * 5, r * 5 + 5).map((b) => (b ? "#" : ".")).join(""));
+    expect(rows).toEqual(["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."]);
   });
 });

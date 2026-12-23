@@ -5,13 +5,13 @@ import { DEFAULT_THEME, getTheme, themeNames } from "../../src/themes/index.js";
 
 describe("theme registry", () => {
   it("lists themes and resolves them by name", () => {
-    expect(themeNames()).toContain("bonsai");
-    expect(getTheme("bonsai").name).toBe("bonsai");
+    expect(themeNames()).toEqual(["cosmos"]);
+    expect(getTheme("cosmos").name).toBe("cosmos");
     expect(themeNames()).toContain(DEFAULT_THEME);
   });
 
   it("rejects unknown names with the available choices", () => {
-    expect(() => getTheme("nope")).toThrow(/choose one of: .*bonsai/);
+    expect(() => getTheme("nope")).toThrow(/choose one of: cosmos/);
   });
 
   it("gives every theme a name that matches its registry key and a loopable animation", () => {

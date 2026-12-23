@@ -1,174 +1,163 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { Canvas } from "../../../src/art/canvas.js";
 import { Rng } from "../../../src/art/prng.js";
 import { parseActivity, type Activity } from "../../../src/github/index.js";
-import { paintBody } from "../../../src/themes/cosmos/bodies.js";
-import { cosmos, FRAMES } from "../../../src/themes/cosmos/index.js";
-import { P, particlePalette } from "../../../src/themes/cosmos/palette.js";
-import {
-  levelFor,
-  makeParticles,
-  paintParticle,
-  paintStreakRing,
-  radiusFor,
-  revolutionsFor,
-  sizeFor,
-} from "../../../src/themes/cosmos/particles.js";
-import { WIDTH, HEIGHT } from "../../../src/themes/cosmos/space.js";
+import { cosmos, FRAMES, intensityGrid } from "../../../src/themes/cosmos/index.js";
+import { makeParticles } from "../../../src/themes/cosmos/orbit.js";
 
 function fixture(name: string): Activity {
   return parseActivity(JSON.parse(readFileSync(new URL(`../../../fixtures/${name}.json`, import.meta.url), "utf8")));
 }
 
-function count(pixels: Uint8Array, ...colors: number[]): number {
-  return pixels.filter((p) => colors.includes(p)).length;
+const STAGE_FIXTURES = ["sparse", "comet", "planet", "medium", "heavy"] as const;
+
+function cellInk(pixels: Uint8Array, col: number, row: number): number {
+  let lit = 0;
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 5; x++) if (pixels[(row * 8 + y) * 480 + col * 6 + x] !== 0) lit++;
+  return lit;
 }
 
-function days(counts: number[]): Activity {
-  const first = Date.parse("2025-01-01T00:00:00Z");
-  return {
-    login: "synthetic",
-    total: counts.reduce((a, b) => a + b, 0),
-    languages: [],
-    days: counts.map((c, i) => ({ date: new Date(first + i * 86_400_000).toISOString().slice(0, 10), count: c })),
-  };
-}
+describe("cosmos glyph field", () => {
+  const animations = STAGE_FIXTURES.map((name) => cosmos.render(fixture(name)));
 
-describe("particle rules", () => {
-  it("maps a day's count to brightness and size", () => {
-    expect([1, 2, 3, 6, 7, 40].map(levelFor)).toEqual([0, 0, 1, 1, 2, 2]);
-    expect([1, 3, 4, 9, 10, 40].map(sizeFor)).toEqual([0, 0, 1, 1, 2, 2]);
-  });
-
-  it("puts recent days on inner orbits and keeps the order strict", () => {
-    const radii = [0, 1, 10, 100, 364].map((age) => radiusFor(age, 364, 20));
-    expect(radii[0]).toBe(20);
-    expect(radii[4]).toBe(70);
-    for (let i = 1; i < radii.length; i++) expect(radii[i]!).toBeGreaterThan(radii[i - 1]!);
-  });
-
-  it("makes inner orbits faster, always with a whole number of revolutions", () => {
-    const speeds = [0, 13, 14, 59, 60, 159, 160, 364].map(revolutionsFor);
-    expect(speeds).toEqual([4, 4, 3, 3, 2, 2, 1, 1]);
-    for (let i = 1; i < speeds.length; i++) expect(speeds[i]!).toBeLessThanOrEqual(speeds[i - 1]!);
-  });
-
-  it("creates one particle per active day only", () => {
-    const activity = days([0, 3, 0, 0, 12, 1]);
-    const particles = makeParticles(activity, [1], 20, 0, new Rng(1));
-    expect(particles.map((p) => p.age)).toEqual([4, 1, 0]);
-    expect(particles.map((p) => p.size)).toEqual([0, 2, 0]);
-  });
-
-  it("brightens the days inside the current streak by one level", () => {
-    const activity = days([1, 1, 1, 1]);
-    const levels = makeParticles(activity, [1], 20, 2, new Rng(1)).map((p) => p.level);
-    expect(levels).toEqual([0, 0, 1, 1]);
-  });
-
-  it("assigns languages by share", () => {
-    const activity = days(Array.from({ length: 300 }, () => 1));
-    const picks = makeParticles(activity, [0.75, 1], 20, 0, new Rng(3)).map((p) => p.ramp);
-    const first = picks.filter((r) => r === 0).length / picks.length;
-    expect(first).toBeGreaterThan(0.65);
-    expect(first).toBeLessThan(0.85);
-  });
-});
-
-describe("palette for particles", () => {
-  it("adds three ordered shades per language after the fixed colors", () => {
-    const { colors, ramps } = particlePalette([[200, 40, 40], [40, 200, 40]]);
-    expect(ramps).toHaveLength(2);
-    const luma = ([r, g, b]: readonly number[]) => 0.3 * r! + 0.59 * g! + 0.11 * b!;
-    for (const [dim, mid, bright] of ramps as [number, number, number][]) {
-      expect(luma(colors[dim]!)).toBeLessThan(luma(colors[mid]!));
-      expect(luma(colors[mid]!)).toBeLessThan(luma(colors[bright]!));
-      expect(dim).toBeGreaterThanOrEqual(P.accentHole + 1);
-    }
-  });
-
-  it("falls back to a single ramp with no language colors", () => {
-    expect(particlePalette([]).ramps).toHaveLength(1);
-  });
-});
-
-describe("seamless loop", () => {
-  function snapshot(draw: (c: Canvas, t: number) => void, t: number): number[] {
-    const c = new Canvas(WIDTH, HEIGHT);
-    draw(c, t);
-    return Array.from(c.pixels);
-  }
-
-  it.each([0, 1, 2, 3, 4])("paints stage %i identically at t = 0 and t = 1", (stage) => {
-    const draw = (c: Canvas, t: number) => paintBody(c, new Rng("loop"), stage, t);
-    expect(snapshot(draw, 1)).toEqual(snapshot(draw, 0));
-    expect(snapshot(draw, 0.37)).not.toEqual(snapshot(draw, 0));
-  });
-
-  it("moves particles and the streak ring back to the same pixels after one loop", () => {
-    const activity = fixture("heavy");
-    const particles = makeParticles(activity, [1], 40, 134, new Rng(5));
-    const { ramps } = particlePalette([]);
-    const draw = (c: Canvas, t: number) => {
-      for (const front of [false, true]) {
-        paintStreakRing(c, 134, 364, 40, t, front);
-        for (const p of particles) paintParticle(c, p, ramps, t, front);
-      }
-    };
-    expect(snapshot(draw, 1)).toEqual(snapshot(draw, 0));
-    expect(snapshot(draw, 0.2)).not.toEqual(snapshot(draw, 0));
-  });
-});
-
-describe("cosmos animation", () => {
-  const heavy = cosmos.render(fixture("heavy"));
-
-  it("makes a loop of the declared length", () => {
-    expect(heavy.frames).toHaveLength(FRAMES);
-    expect(FRAMES).toBeGreaterThan(24);
-  });
-
-  it("moves between every pair of neighbouring frames, including across the loop point", () => {
-    for (let i = 0; i < FRAMES; i++) {
-      const a = heavy.frames[i]!;
-      const b = heavy.frames[(i + 1) % FRAMES]!;
-      expect(a.some((v, k) => v !== b[k])).toBe(true);
+  it("draws 480x300 frames with exactly three colors, looping", () => {
+    expect(FRAMES).toBe(36);
+    for (const a of animations) {
+      expect([a.width, a.height]).toEqual([480, 300]);
+      expect(a.frames).toHaveLength(FRAMES);
+      expect(a.palette).toEqual([[10, 10, 12], [Math.round(10 + 0.45 * 223), Math.round(10 + 0.45 * 223), Math.round(12 + 0.45 * 221)], [233, 233, 233]]);
+      for (const f of a.frames) expect(f.reduce((m, v) => Math.max(m, v), 0)).toBeLessThanOrEqual(2);
     }
   });
 
   it("is deterministic", () => {
-    const again = cosmos.render(fixture("heavy"));
-    expect(again.frames.map((f) => Array.from(f))).toEqual(heavy.frames.map((f) => Array.from(f)));
+    const again = cosmos.render(fixture("sparse"));
+    expect(again.frames.every((f, i) => Buffer.compare(f, animations[0]!.frames[i]!) === 0)).toBe(true);
   });
 
-  it("only uses colors in the palette, and uses language colors for particles", () => {
-    for (const f of heavy.frames) expect(Math.max(...f)).toBeLessThan(heavy.palette.length);
-    expect(heavy.palette.length).toBe(P.accentHole + 1 + 9);
+  it("only moves intensity: gutters stay empty and glyph dots stay on the 5x7 grid", () => {
+    for (const a of animations) {
+      for (const f of a.frames) {
+        let stray = 0;
+        for (let y = 0; y < 300; y++) {
+          for (let x = 0; x < 480; x++) {
+            if ((x % 6 === 5 || y % 8 === 7 || y >= 296) && f[y * 480 + x] !== 0) stray++;
+          }
+        }
+        expect(stray).toBe(0);
+      }
+    }
   });
 
-  it("shows the stage name and the contribution count as text", () => {
-    const frame = heavy.frames[0]!;
-    expect(count(frame, P.accentHole)).toBeGreaterThan(80);
-    expect(count(frame, P.text)).toBeGreaterThan(60);
-    const bottom = frame.subarray(90 * WIDTH);
-    expect(count(bottom, P.text)).toBe(count(frame, P.text));
-    const sparse = cosmos.render(fixture("sparse")).frames[0]!;
-    expect(count(sparse, P.accentDust)).toBeGreaterThan(40);
-    expect(count(sparse, P.text)).toBeLessThan(count(frame, P.text));
+  it("changes between frames but keeps the field full", () => {
+    for (const a of animations) {
+      const first = a.frames[0]!;
+      expect(a.frames.some((f) => f.some((v, i) => v !== first[i]))).toBe(true);
+    }
+    // The first row under the readout strip always has a glyph in nearly every cell: the background is never empty.
+    const frame = animations[0]!.frames[5]!;
+    let filled = 0;
+    for (let c = 0; c < 80; c++) if (cellInk(frame, c, 3) > 0) filled++;
+    expect(filled).toBeGreaterThanOrEqual(78);
   });
 
-  it("lights the streak ring only while a streak is live", () => {
-    const live = cosmos.render(fixture("heavy")).frames[0]!;
-    const idle = cosmos.render(fixture("sparse")).frames[0]!;
-    expect(count(live, P.streakBright)).toBeGreaterThan(40);
-    expect(count(idle, P.streakDim, P.streakMid, P.streakBright)).toBe(0);
+  it("keeps strips of empty cells at the top and the bottom around the readout", () => {
+    const frame = animations[0]!.frames[0]!;
+    for (const row of [0, 2, 34, 36]) for (let c = 0; c < 80; c++) expect(cellInk(frame, c, row)).toBe(0);
+    let top = 0;
+    let bottom = 0;
+    for (let c = 0; c < 80; c++) {
+      top += cellInk(frame, c, 1);
+      bottom += cellInk(frame, c, 35);
+    }
+    expect(top).toBeGreaterThan(20);
+    expect(bottom).toBeGreaterThan(20);
+    // Readout is full ink only.
+    let dim = 0;
+    for (let y = 8; y < 15; y++) for (let x = 0; x < 480; x++) if (frame[y * 480 + x] === 1) dim++;
+    expect(dim).toBe(0);
   });
 
-  it("draws more orbiting particles for a busier year", () => {
-    const sparse = cosmos.render(fixture("sparse")).frames[0]!;
-    const medium = cosmos.render(fixture("medium")).frames[0]!;
-    const above = (f: Uint8Array) => count(f.subarray(0, 88 * WIDTH), ...Array.from({ length: 12 }, (_, i) => P.accentHole + 1 + i));
-    expect(above(medium)).toBeGreaterThan(above(sparse));
+  it("leaves the black hole empty: its disc is pure background in every frame", () => {
+    const hole = animations[4]!;
+    let stray = 0;
+    for (const f of hole.frames) {
+      for (let y = 150 - 36; y <= 150 + 36; y++) {
+        for (let x = 240 - 36; x <= 240 + 36; x++) {
+          if (Math.hypot(x - 240, y - 150) < 33 && f[y * 480 + x] !== 0) stray++;
+        }
+      }
+    }
+    expect(stray).toBe(0);
+  });
+
+  it("draws the five stages differently", () => {
+    const sums = animations.map((a) => a.frames[0]!.reduce((s, v) => s + (v === 2 ? 1 : 0), 0));
+    expect(new Set(sums).size).toBe(5);
+  });
+
+  it("applies custom ink and background colors", () => {
+    const a = cosmos.render(fixture("sparse"), { ink: [255, 0, 0], background: [0, 0, 0] });
+    expect(a.palette[0]).toEqual([0, 0, 0]);
+    expect(a.palette[1]).toEqual([115, 0, 0]);
+    expect(a.palette[2]).toEqual([255, 0, 0]);
+  });
+
+  it("closes the loop for every stage: the field at t=1 equals the field at t=0", () => {
+    const activity = fixture("heavy");
+    for (let stage = 0; stage < 5; stage++) {
+      const particles = makeParticles(activity, 150, new Rng(3));
+      const a = intensityGrid(stage, 9, 0, particles, 140, 0.3);
+      const b = intensityGrid(stage, 9, 1, particles, 140, 0.3);
+      let worst = 0;
+      for (let i = 0; i < a.values.length; i++) worst = Math.max(worst, Math.abs(b.values[i]! - a.values[i]!));
+      expect(worst).toBeLessThan(1e-4);
+    }
+  });
+
+  it("caps a busy year so the field stays within [0, 1] with room to read", () => {
+    const heavy = fixture("heavy");
+    const particles = makeParticles(heavy, 150, new Rng(3));
+    const grid = intensityGrid(3, 9, 0, particles, 140, 0);
+    let bright = 0;
+    expect(grid.values.reduce((m, v) => Math.max(m, v), 0)).toBeLessThanOrEqual(1);
+    for (const v of grid.values) if (v > 0.6) bright++;
+    expect(bright / grid.values.length).toBeLessThan(0.4);
+  });
+
+  it("keeps a one-cell empty moat around the planet and a hard edge on its disc", () => {
+    const particles = makeParticles(fixture("planet"), 156, new Rng(3));
+    const grid = intensityGrid(2, 9, 0, particles, 142, 0);
+    const at = (x: number, y: number) => {
+      const c = Math.round((x - 2.5) / 6);
+      const r = Math.round((y - 3.5) / 8);
+      return { value: grid.values[r * 80 + c]!, cut: grid.cut[r * 80 + c]! };
+    };
+    const lit = at(200, 150);
+    expect(lit.cut).toBe(0);
+    expect(Math.round(lit.value * 7)).toBe(7);
+    const dark = at(276, 145);
+    expect(Math.round(dark.value * 7)).toBeGreaterThanOrEqual(4);
+    expect(Math.round(dark.value * 7)).toBeLessThan(7);
+    // Just outside the disc, the cell is empty.
+    const edge = at(302, 148);
+    expect(edge.cut).toBe(1);
+  });
+
+  it("keeps the background one even dim bucket away from the bodies", () => {
+    const particles = makeParticles(fixture("sparse"), 50, new Rng(3));
+    const grid = intensityGrid(0, 9, 0, particles, 36, 0);
+    const buckets = new Set<number>();
+    for (let r = 3; r < 6; r++) for (let c = 0; c < 80; c++) buckets.add(Math.round(grid.values[r * 80 + c]! * 7));
+    expect([...buckets]).toEqual([1]);
+  });
+
+  it("raises the ring of the current streak", () => {
+    const activity = fixture("medium");
+    const particles = makeParticles(activity, 110, new Rng(3));
+    const off = intensityGrid(3, 9, 0, particles, 100, 0);
+    const on = intensityGrid(3, 9, 0, particles, 100, 0.15);
+    expect(on.values.some((v, i) => v > off.values[i]! + 0.1)).toBe(true);
+    expect(on.values.every((v, i) => v >= off.values[i]!)).toBe(true);
   });
 });

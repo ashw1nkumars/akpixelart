@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STAGE_NAMES } from "../../../src/themes/cosmos/bodies.js";
-import { DEFAULT_THRESHOLDS, parseThresholds, stageIndex, stageName } from "../../../src/themes/cosmos/stage.js";
+import { DEFAULT_THRESHOLDS, parseThresholds, STAGE_NAMES, stageIndex, stageName } from "../../../src/themes/cosmos/stage.js";
 
 describe("stages", () => {
   it("names the five stages in order", () => {

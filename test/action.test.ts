@@ -37,7 +37,7 @@ describe("runAction", () => {
     expect(lines[0]).toBe(`::add-mask::${FAKE_TOKEN}`);
     expect(lines.slice(1).join("\n")).not.toContain(FAKE_TOKEN);
     expect(readFileSync(outputFile, "utf8")).toBe(`path=${out}\n`);
-    expect(decodeGif(readFileSync(out)).frames).toHaveLength(48);
+    expect(decodeGif(readFileSync(out)).frames).toHaveLength(36);
     const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string) as {
       variables: { login: string };
     };
@@ -47,14 +47,15 @@ describe("runAction", () => {
   it("passes the theme and thresholds inputs through", async () => {
     const fetchImpl = vi.fn(async () => new Response(FIXTURE, { status: 200 }));
     const base = { INPUT_USER: "heavy-hana", INPUT_TOKEN: FAKE_TOKEN, INPUT_SCALE: "1" };
-    const bonsai = join(dir, "t-bonsai.gif");
+    const inked = join(dir, "t-ink.gif");
     const hole = join(dir, "t-hole.gif");
     const plain = join(dir, "t-plain.gif");
-    await runAction({ ...base, INPUT_THEME: "bonsai", INPUT_OUT: bonsai }, () => undefined, fetchImpl);
-    expect(decodeGif(readFileSync(bonsai)).frames).toHaveLength(36);
+    await runAction({ ...base, INPUT_INK: "#00ff88", INPUT_BACKGROUND: "#000000", INPUT_OUT: inked }, () => undefined, fetchImpl);
+    expect(decodeGif(readFileSync(inked)).frames).toHaveLength(36);
     await runAction({ ...base, INPUT_THRESHOLDS: "10000,20000,30000,40000", INPUT_OUT: hole }, () => undefined, fetchImpl);
     await runAction({ ...base, INPUT_OUT: plain }, () => undefined, fetchImpl);
     expect(readFileSync(hole).equals(readFileSync(plain))).toBe(false);
+    expect(readFileSync(inked).equals(readFileSync(plain))).toBe(false);
     const lines: string[] = [];
     expect(await runAction({ ...base, INPUT_THEME: "nope", INPUT_OUT: plain }, (l) => lines.push(l), fetchImpl)).toBe(1);
     expect(lines.join("\n")).toContain("unknown theme");

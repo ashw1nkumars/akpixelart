@@ -1,10 +1,9 @@
-import { bonsai } from "./bonsai/index.js";
 import { cosmos } from "./cosmos/index.js";
 import type { Theme } from "./theme.js";
 
 export type { Animation, Theme, ThemeOptions } from "./theme.js";
 
-const ALL: readonly Theme[] = [cosmos, bonsai];
+const ALL: readonly Theme[] = [cosmos];
 
 export const DEFAULT_THEME = "cosmos";
 
