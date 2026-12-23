@@ -1,27 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { background, bodyField, CENTER_X, CENTER_Y, HOLE_RADIUS, valueNoise } from "../../../src/themes/cosmos/field.js";
+import { background, CellGrid, COLS, EMPTY, FREE, paintBody, ROWS, valueNoise } from "../../../src/themes/cosmos/field.js";
+
+function bucketAt(grid: CellGrid, col: number, row: number): number {
+  return Math.round(grid.values[row * COLS + col]! * 7);
+}
+
+function painted(stage: number, t = 0): CellGrid {
+  const grid = new CellGrid();
+  paintBody(grid, stage, t);
+  return grid;
+}
 
 describe("intensity field", () => {
-  it("keeps the background low, uneven and never empty", () => {
-    let min = 1;
-    let max = 0;
-    for (let y = 0; y < 300; y += 3) {
-      for (let x = 0; x < 480; x += 3) {
-        const v = background(7, x, y, 0, false);
-        min = Math.min(min, v);
-        max = Math.max(max, v);
-      }
-    }
-    expect(min).toBeGreaterThan(0.085);
-    expect(max).toBeLessThan(0.235);
-    expect(max - min).toBeGreaterThan(0.08);
-    expect(Math.round(min * 7)).toBeGreaterThanOrEqual(1);
+  it("keeps the background in one even dim bucket, never empty", () => {
+    const buckets = new Set<number>();
+    for (let y = 0; y < 300; y += 3) for (let x = 0; x < 480; x += 3) buckets.add(Math.round(background(7, x, y, false) * 7));
+    expect([...buckets]).toEqual([1]);
   });
 
-  it("raises the background around the black hole to about 0.35", () => {
-    const values = [10, 100, 200, 300, 400].map((x) => background(3, x, 40, 0, true));
-    for (const v of values) expect(v).toBeGreaterThan(0.28);
-    for (const v of values) expect(v).toBeLessThan(0.4);
+  it("raises the background around the black hole to about 0.35, still one bucket", () => {
+    const buckets = new Set<number>();
+    for (let y = 0; y < 300; y += 3) for (let x = 0; x < 480; x += 3) buckets.add(Math.round(background(3, x, y, true) * 7));
+    expect([...buckets]).toEqual([2]);
   });
 
   it("makes value noise smooth and bounded", () => {
@@ -33,43 +33,60 @@ describe("intensity field", () => {
     }
   });
 
-  it("leaves the black hole empty inside a ring of maximum intensity", () => {
-    expect(bodyField(4, CENTER_X, CENTER_Y, 0)).toEqual({ value: 0, cut: true });
-    expect(bodyField(4, CENTER_X + HOLE_RADIUS - 1, CENTER_Y, 0).cut).toBe(true);
-    const ring = bodyField(4, CENTER_X + HOLE_RADIUS + 2, CENTER_Y, 0);
-    expect(ring.value).toBe(1);
-    expect(ring.cut).toBeUndefined();
+  it("leaves the black hole empty inside a ring of full intensity", () => {
+    const grid = painted(4);
+    // The cell at the center is empty; the row of cells through the center has ring cells at the edge.
+    const row = Math.round((150 - 3.5) / 8);
+    const center = Math.round((240 - 2.5) / 6);
+    expect(grid.state[row * COLS + center]).toBe(EMPTY);
+    expect(grid.values[row * COLS + center]).toBe(0);
+    let ring = 0;
+    for (let c = center; c < center + 12; c++) if (grid.state[row * COLS + c] === 1 && bucketAt(grid, c, row) === 7) ring++;
+    expect(ring).toBeGreaterThan(0);
   });
 
-  it("peaks the dust cluster at 0.6 and fades away from it", () => {
-    const peak = Math.max(...[0, 0.25, 0.5, 0.75].map((t) => bodyField(0, CENTER_X, CENTER_Y, t).value));
+  it("peaks the dust cluster at 0.6", () => {
+    const peak = Math.max(...[0, 0.25, 0.5, 0.75].map((t) => Math.max(...painted(0, t).values)));
     expect(peak).toBeGreaterThan(0.55);
     expect(peak).toBeLessThanOrEqual(0.65);
-    expect(bodyField(0, CENTER_X + 120, CENTER_Y, 0).value).toBeLessThan(0.02);
   });
 
-  it("lights the planet from one side and gives the comet a tail", () => {
-    const lit = bodyField(2, CENTER_X - 30, CENTER_Y - 20, 0).value;
-    const dark = bodyField(2, CENTER_X + 30, CENTER_Y + 20, 0).value;
-    expect(lit).toBeGreaterThan(dark + 0.1);
-    const head = bodyField(1, 326, 100, 0).value;
-    const tail = bodyField(1, 326 - 0.9 * 60, 100 + 0.44 * 60, 0).value;
-    const away = bodyField(1, 326 + 0.9 * 60, 100 - 0.44 * 60, 0).value;
-    expect(head).toBe(1);
-    expect(tail).toBeGreaterThan(0.3);
-    expect(away).toBeLessThan(0.05);
-  });
-
-  it("keeps every stage within [0, 1.2] and closes the loop", () => {
-    let bad = 0;
-    for (let stage = 0; stage < 5; stage++) {
-      for (let y = 20; y < 290; y += 11) {
-        for (let x = 5; x < 480; x += 13) {
-          const a = bodyField(stage, x, y, 0).value;
-          if (a < 0 || a >= 1.2 || Math.abs(bodyField(stage, x, y, 1).value - a) > 1e-6) bad++;
+  it("puts an empty moat around every body layer: painted cells never touch free cells", () => {
+    for (const stage of [1, 2, 3, 4]) {
+      const grid = painted(stage);
+      let touching = 0;
+      for (let r = 1; r < ROWS - 1; r++) {
+        for (let c = 1; c < COLS - 1; c++) {
+          if (grid.state[r * COLS + c] !== 1) continue;
+          for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+            if (grid.state[(r + dr) * COLS + c + dc] === FREE) touching++;
+          }
         }
       }
+      expect(touching, `stage ${stage}`).toBe(0);
     }
-    expect(bad).toBe(0);
+  });
+
+  it("gives the comet three parallel streaks on cell rows", () => {
+    const grid = painted(1);
+    const rows = new Set<number>();
+    for (let r = 0; r < ROWS; r++) {
+      let count = 0;
+      for (let c = 0; c < 40; c++) if (grid.state[r * COLS + c] === 1) count++;
+      if (count > 6) rows.add(r);
+    }
+    expect(rows.size).toBe(3);
+    const sorted = [...rows].sort((a, b) => a - b);
+    expect(sorted[1]! - sorted[0]!).toBe(2);
+    expect(sorted[2]! - sorted[1]!).toBe(2);
+  });
+
+  it("closes the loop for every stage", () => {
+    for (let stage = 0; stage < 5; stage++) {
+      const a = painted(stage, 0);
+      const b = painted(stage, 1);
+      expect(Buffer.from(b.values.buffer).equals(Buffer.from(a.values.buffer)), `stage ${stage}`).toBe(true);
+      expect(Buffer.from(b.state).equals(Buffer.from(a.state))).toBe(true);
+    }
   });
 });

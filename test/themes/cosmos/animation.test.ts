@@ -21,8 +21,7 @@ describe("cosmos glyph field", () => {
   const animations = STAGE_FIXTURES.map((name) => cosmos.render(fixture(name)));
 
   it("draws 480x300 frames with exactly three colors, looping", () => {
-    expect(FRAMES).toBeGreaterThanOrEqual(36);
-    expect(FRAMES).toBeLessThanOrEqual(48);
+    expect(FRAMES).toBe(36);
     for (const a of animations) {
       expect([a.width, a.height]).toEqual([480, 300]);
       expect(a.frames).toHaveLength(FRAMES);
@@ -55,10 +54,10 @@ describe("cosmos glyph field", () => {
       const first = a.frames[0]!;
       expect(a.frames.some((f) => f.some((v, i) => v !== first[i]))).toBe(true);
     }
-    // A middle row of cells always has a glyph in nearly every cell: the background is never empty.
+    // The first row under the readout strip always has a glyph in nearly every cell: the background is never empty.
     const frame = animations[0]!.frames[5]!;
     let filled = 0;
-    for (let c = 0; c < 80; c++) if (cellInk(frame, c, 20) > 0) filled++;
+    for (let c = 0; c < 80; c++) if (cellInk(frame, c, 3) > 0) filled++;
     expect(filled).toBeGreaterThanOrEqual(78);
   });
 
@@ -126,11 +125,38 @@ describe("cosmos glyph field", () => {
     expect(bright / grid.values.length).toBeLessThan(0.4);
   });
 
+  it("keeps a one-cell empty moat around the planet and a hard edge on its disc", () => {
+    const particles = makeParticles(fixture("planet"), 156, new Rng(3));
+    const grid = intensityGrid(2, 9, 0, particles, 142, 0);
+    const at = (x: number, y: number) => {
+      const c = Math.round((x - 2.5) / 6);
+      const r = Math.round((y - 3.5) / 8);
+      return { value: grid.values[r * 80 + c]!, cut: grid.cut[r * 80 + c]! };
+    };
+    const lit = at(200, 150);
+    expect(lit.cut).toBe(0);
+    expect(Math.round(lit.value * 7)).toBe(7);
+    const dark = at(276, 145);
+    expect(Math.round(dark.value * 7)).toBeGreaterThanOrEqual(4);
+    expect(Math.round(dark.value * 7)).toBeLessThan(7);
+    // Just outside the disc, the cell is empty.
+    const edge = at(302, 148);
+    expect(edge.cut).toBe(1);
+  });
+
+  it("keeps the background one even dim bucket away from the bodies", () => {
+    const particles = makeParticles(fixture("sparse"), 50, new Rng(3));
+    const grid = intensityGrid(0, 9, 0, particles, 36, 0);
+    const buckets = new Set<number>();
+    for (let r = 3; r < 6; r++) for (let c = 0; c < 80; c++) buckets.add(Math.round(grid.values[r * 80 + c]! * 7));
+    expect([...buckets]).toEqual([1]);
+  });
+
   it("raises the ring of the current streak", () => {
     const activity = fixture("medium");
     const particles = makeParticles(activity, 110, new Rng(3));
     const off = intensityGrid(3, 9, 0, particles, 100, 0);
-    const on = intensityGrid(3, 9, 0, particles, 100, 0.3);
+    const on = intensityGrid(3, 9, 0, particles, 100, 0.15);
     expect(on.values.some((v, i) => v > off.values[i]! + 0.1)).toBe(true);
     expect(on.values.every((v, i) => v >= off.values[i]!)).toBe(true);
   });

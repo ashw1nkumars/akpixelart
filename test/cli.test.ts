@@ -54,7 +54,7 @@ describe("akpixelart render", () => {
     const bytes = readFileSync(out);
     const gif = decodeGif(bytes);
     expect([gif.width, gif.height]).toEqual([960, 600]);
-    expect(gif.frames).toHaveLength(48);
+    expect(gif.frames).toHaveLength(36);
     expect(gif.loops).toBe(0);
     expect(c.out.join("")).toContain(`(${bytes.length} bytes)`);
   });
@@ -74,7 +74,7 @@ describe("akpixelart render", () => {
     const out = join(dir, "colors.gif");
     expect(await run(["render", "--fixture", FIXTURE, "--ink", "#ffcc00", "--background", "112233", "--out", out, "--scale", "1"], capture().io, { env: {} })).toBe(0);
     const gif = decodeGif(readFileSync(out));
-    expect(gif.frames).toHaveLength(48);
+    expect(gif.frames).toHaveLength(36);
     const plain = join(dir, "plain.gif");
     await run(["render", "--fixture", FIXTURE, "--out", plain, "--scale", "1"], capture().io, { env: {} });
     expect(readFileSync(out).equals(readFileSync(plain))).toBe(false);

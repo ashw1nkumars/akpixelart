@@ -1,19 +1,19 @@
-import { GLYPH_H, GLYPH_W, type Bitmap } from "../../art/font.js";
+import { GLYPH_W, type Bitmap } from "../../art/font.js";
 import { hashSeed, Rng } from "../../art/prng.js";
 import type { Rgb } from "../../gif/index.js";
 import { computeStreaks, topLanguages } from "../../github/index.js";
 import type { Theme } from "../theme.js";
-import { background, bodyField, clamp01, CENTER_X, CENTER_Y, ellipseDistance, HEIGHT, WIDTH } from "./field.js";
+import { background, CellGrid, cellX, cellY, CELL_H, CELL_W, clamp01, CENTER_X, CENTER_Y, COLS, ellipseDistance, EMPTY, FREE, HEIGHT, paintBody, ROWS, WIDTH } from "./field.js";
 import { BUCKETS, buildBuckets } from "./glyphs.js";
 import { hash3 } from "./hash.js";
-import { BUMP_ACROSS, BUMP_ALONG, BUMP_CAP, INNER_ORBIT, makeParticles, particleAt, ROLL, SQUASH, tangentAt } from "./orbit.js";
-import { BOTTOM_ROW, COLS, readout, readoutGlyph, ROWS, TOP_ROW } from "./readout.js";
+import { BUMP_ACROSS, BUMP_ALONG, BUMP_CAP, INNER_ORBIT, LANE_BASE, makeParticles, particleAt, ROLL, SQUASH, tangentAt } from "./orbit.js";
+import { BOTTOM_ROW, readout, readoutGlyph, TOP_ROW } from "./readout.js";
 import { STAGE_NAMES, stageIndex } from "./stage.js";
 
 export { STAGE_NAMES } from "./stage.js";
-export const FRAMES = 48;
-export const CELL_W = GLYPH_W + 1;
-export const CELL_H = GLYPH_H + 1;
+export const FRAMES = 36;
+export { CELL_H, CELL_W } from "./field.js";
+const LANE_WIDTH = 4.2;
 export const DEFAULT_INK: Rgb = [0xe9, 0xe9, 0xe9];
 export const DEFAULT_BACKGROUND: Rgb = [0x0a, 0x0a, 0x0c];
 /** Palette entries: background, dim ink (45 percent), full ink. */
@@ -21,11 +21,11 @@ export const BG = 0;
 export const DIM = 1;
 export const INK = 2;
 const FRAME_DELAY_MS = 80;
-/** One cell in eight picks a new glyph every this many frames. */
+/** One cell in 24 picks a new glyph every this many frames. */
 const REROLL_FRAMES = 12;
 const TAU = Math.PI * 2;
 const DIM_SHARE = 0.45;
-const STREAK_AMOUNT = 0.3;
+const STREAK_AMOUNT = 0.15;
 
 function mix(a: Rgb, b: Rgb, share: number): Rgb {
   return [0, 1, 2].map((i) => Math.round(a[i]! + (b[i]! - a[i]!) * share)) as unknown as Rgb;
@@ -62,7 +62,7 @@ export const cosmos: Theme = {
   },
 };
 
-/** I(x, y, t) at every cell center, row by row. */
+/** The intensity of every cell, row by row, and which cells are forced empty. */
 export function intensityGrid(
   stage: number,
   seed: number,
@@ -71,13 +71,12 @@ export function intensityGrid(
   streakRadius: number,
   streakAmount: number,
 ): { values: Float32Array; cut: Uint8Array } {
-  const values = new Float32Array(COLS * ROWS);
-  const cut = new Uint8Array(COLS * ROWS);
-  const bumps = new Float32Array(COLS * ROWS);
-  const px = (c: number) => c * CELL_W + (GLYPH_W - 1) / 2;
-  const py = (r: number) => r * CELL_H + (GLYPH_H - 1) / 2;
+  const grid = new CellGrid();
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) grid.values[r * COLS + c] = background(seed, cellX(c), cellY(r), stage === 4);
+  paintBody(grid, stage, t);
 
-  // Particles: a small gaussian bump each, summed and capped below.
+  // Bumps of intensity moving along orbit lanes; they only show on the lane's own cells.
+  const bumps = new Float32Array(COLS * ROWS);
   const reach = Math.ceil(2.6 * BUMP_ALONG);
   for (const p of particles) {
     const at = particleAt(p, t);
@@ -88,31 +87,40 @@ export function intensityGrid(
     const r1 = Math.min(ROWS - 1, Math.ceil((at.y + reach) / CELL_H));
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
-        const dx = px(c) - at.x;
-        const dy = py(r) - at.y;
+        const dx = cellX(c) - at.x;
+        const dy = cellY(r) - at.y;
         const along = dx * dir.x + dy * dir.y;
         const across = -dx * dir.y + dy * dir.x;
         bumps[r * COLS + c]! += p.height * Math.exp(-((along / BUMP_ALONG) ** 2 + (across / BUMP_ACROSS) ** 2));
       }
     }
   }
-
+  const lanes = [...new Set(particles.map((p) => p.radius))].sort((a, b) => a - b);
+  const free = (i: number) => grid.state[i] === FREE;
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
-      const x = px(c);
-      const y = py(r);
-      const body = bodyField(stage, x, y, t);
-      let v = Math.max(background(seed, x, y, t, stage === 4), body.value);
-      v += Math.min(BUMP_CAP, bumps[r * COLS + c]!);
-      if (streakAmount > 0) {
-        const ring = ellipseDistance(x, y, CENTER_X, CENTER_Y, streakRadius, streakRadius * SQUASH, ROLL);
-        v += streakAmount * Math.exp(-((ring.distance / 3.5) ** 2)) * (0.75 + 0.25 * Math.sin(2 * ring.angle - TAU * t));
+      const i = r * COLS + c;
+      if (!free(i)) continue;
+      const x = cellX(c);
+      const y = cellY(r);
+      for (const radius of lanes) {
+        const e = ellipseDistance(x, y, CENTER_X, CENTER_Y, radius, radius * SQUASH, ROLL);
+        if (e.distance > LANE_WIDTH) continue;
+        // Dashes of about seven cells with a one cell gap.
+        const dashes = Math.max(8, Math.round(radius / 9));
+        if (Math.floor(((e.angle + Math.PI) / TAU) * dashes) % 8 === 7) continue;
+        grid.values[i] = LANE_BASE + Math.min(BUMP_CAP, bumps[i]!);
+        break;
       }
-      values[r * COLS + c] = clamp01(v);
-      if (body.cut) cut[r * COLS + c] = 1;
+      if (streakAmount > 0 && grid.values[i]! < LANE_BASE) {
+        const e = ellipseDistance(x, y, CENTER_X, CENTER_Y, streakRadius, streakRadius * SQUASH, ROLL);
+        if (e.distance <= LANE_WIDTH) grid.values[i] = Math.sin(3 * e.angle - TAU * t) > 0.3 ? 1 : 0.57 + streakAmount;
+      }
     }
   }
-  return { values, cut };
+  const cut = new Uint8Array(COLS * ROWS);
+  for (let i = 0; i < cut.length; i++) if (grid.state[i] === EMPTY) cut[i] = 1;
+  return { values: grid.values.map(clamp01), cut };
 }
 
 /** Turns a field into palette indices: one glyph per cell, the readout strips kept empty. */
@@ -138,7 +146,7 @@ export function paintCells(
       const bucket = Math.min(BUCKETS - 1, Math.round(field.values[i]! * (BUCKETS - 1)));
       if (bucket === 0) continue;
       const options = buckets[bucket]!;
-      const version = hash3(c + seed, r, 1000 + epoch) % 8 === 0 ? 1 + epoch : 0;
+      const version = hash3(c + seed, r, 1000 + epoch) % 24 === 0 ? 1 + epoch : 0;
       blit(options[hash3(c + seed, r, version) % options.length]!, c, r, bucket <= 2 ? DIM : INK);
     }
   }

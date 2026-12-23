@@ -11,12 +11,14 @@ export const OUTER_RADIUS = 212;
 /** Days per orbit lane: orbits sit on a few evenly spaced lanes so they read as bands. */
 export const LANE_DAYS = 122;
 /** Innermost orbit per stage, in pixels, clear of each body. */
-export const INNER_ORBIT = [50, 90, 156, 110, 164] as const;
+export const INNER_ORBIT = [50, 100, 156, 120, 164] as const;
+/** Brightness of an orbit lane at rest, and the largest summed bump height on top of it. */
+export const LANE_BASE = 0.43;
 /** Largest summed bump height, so a busy year reads as bright bands and not a blob. */
 export const BUMP_CAP = 0.3;
 /** A bump is a thin streak: narrow across its orbit, longer along it. */
-export const BUMP_ACROSS = 3.2;
-export const BUMP_ALONG = 9;
+export const BUMP_ACROSS = 6;
+export const BUMP_ALONG = 13;
 
 export interface Particle {
   age: number;
@@ -56,7 +58,7 @@ export function makeParticles(activity: Activity, inner: number, rng: Rng): Part
     const age = span - i;
     out.push({
       age,
-      radius: radiusFor(age, span, inner) + rng.range(-1.5, 1.5),
+      radius: radiusFor(age, span, inner),
       revolutions: revolutionsFor(age),
       phase: rng.float() * TAU,
       height: heightFor(day.count),

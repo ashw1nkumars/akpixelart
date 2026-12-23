@@ -7,8 +7,8 @@ export interface CellText {
   text: string;
 }
 
-export const COLS = 80;
-export const ROWS = 37;
+export { COLS, ROWS } from "./field.js";
+import { COLS, ROWS } from "./field.js";
 /** Rows kept empty at the top and the bottom for the readout; the text sits on the middle one. */
 export const TOP_ROW = 1;
 export const BOTTOM_ROW = ROWS - 2;
