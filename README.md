@@ -4,6 +4,10 @@ Your GitHub activity as an animated monochrome poster for your profile README. T
 dense field of tiny dot-matrix glyphs in one ink color on near black. Shapes appear through density
 and through empty space, never through color. The look is the `cosmos` theme, the only theme.
 
+<p align="center"><img src="docs/identity/reel.svg" alt="akpixelart identity reel" width="100%"></p>
+
+Identity reel, also as [MP4](docs/identity/reel.mp4).
+
 | dust | comet | planet |
 | --- | --- | --- |
 | ![dust](docs/gallery/dust.gif) | ![comet](docs/gallery/comet.gif) | ![planet](docs/gallery/planet.gif) |
