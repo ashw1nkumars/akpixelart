@@ -1,4 +1,5 @@
-import { STAGE_NAMES, type StageName } from "./bodies.js";
+export const STAGE_NAMES = ["dust", "comet", "planet", "star", "black hole"] as const;
+export type StageName = (typeof STAGE_NAMES)[number];
 
 /**
  * Contributions at which the body leaves each stage. The values grow by roughly 4.5x per step,
