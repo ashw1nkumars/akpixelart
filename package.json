@@ -1,7 +1,7 @@
 {
   "name": "akpixelart",
   "version": "0.1.0",
-  "description": "Your GitHub activity, grown as an animated pixel-art bonsai GIF.",
+  "description": "Your GitHub activity as an animated monochrome glyph-field GIF.",
   "license": "MIT",
   "author": "Ashwin Kumar",
   "type": "module",
