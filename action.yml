@@ -1,5 +1,5 @@
 name: akpixelart
-description: Grow a pixel-art bonsai GIF from your GitHub activity.
+description: Turn your GitHub activity into an animated pixel-art GIF.
 author: Ashwin Kumar
 branding:
   icon: git-commit
@@ -8,6 +8,10 @@ inputs:
   user:
     description: GitHub login to draw. Defaults to the owner of the repository running the workflow.
     required: false
+  theme:
+    description: Artwork to draw. Currently bonsai.
+    required: false
+    default: bonsai
   out:
     description: Path of the GIF to write.
     required: false

@@ -74,6 +74,14 @@ describe("akpixelart render", () => {
     expect(readFileSync(a).equals(readFileSync(b))).toBe(true);
   });
 
+  it("rejects an unknown theme and lists the choices", async () => {
+    const c = capture();
+    const code = await run(["render", "--fixture", FIXTURE, "--theme", "nope", "--out", join(dir, "t.gif")], c.io, { env: {} });
+    expect(code).toBe(1);
+    expect(c.err.join("")).toContain("unknown theme");
+    expect(c.err.join("")).toContain("bonsai");
+  });
+
   it("asks for a user or a fixture", async () => {
     const c = capture();
     expect(await run(["render"], c.io, { env: {} })).toBe(2);

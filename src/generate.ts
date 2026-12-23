@@ -1,10 +1,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { scalePixels } from "./art/canvas.js";
-import { renderAnimation } from "./art/scene.js";
 import { encodeGif } from "./gif/index.js";
 import { ActivityError, fetchActivity, parseActivity, type Activity } from "./github/index.js";
-import { sceneFromActivity } from "./mapping.js";
+import { DEFAULT_THEME, getTheme } from "./themes/index.js";
 
 export const DEFAULT_SCALE = 4;
 export const MAX_SCALE = 8;
@@ -16,6 +15,8 @@ export interface GenerateOptions {
   fixture?: string;
   out: string;
   scale?: number;
+  /** Name of the theme to draw with. */
+  theme?: string;
   token?: string;
   fetchImpl?: typeof fetch;
 }
@@ -26,8 +27,8 @@ export interface Generated {
   login: string;
 }
 
-export function renderGif(activity: Activity, scale: number): Uint8Array {
-  const animation = renderAnimation(sceneFromActivity(activity));
+export function renderGif(activity: Activity, scale: number, themeName = DEFAULT_THEME): Uint8Array {
+  const animation = getTheme(themeName).render(activity);
   return encodeGif({
     width: animation.width * scale,
     height: animation.height * scale,
@@ -59,8 +60,9 @@ export async function generate(options: GenerateOptions): Promise<Generated> {
   if (!Number.isInteger(scale) || scale < 1 || scale > MAX_SCALE) {
     throw new ActivityError(`scale must be a whole number from 1 to ${MAX_SCALE}`);
   }
+  const theme = getTheme(options.theme ?? DEFAULT_THEME).name;
   const activity = await loadActivity(options);
-  const gif = renderGif(activity, scale);
+  const gif = renderGif(activity, scale, theme);
   mkdirSync(dirname(options.out), { recursive: true });
   writeFileSync(options.out, gif);
   return { path: options.out, bytes: gif.length, login: activity.login };

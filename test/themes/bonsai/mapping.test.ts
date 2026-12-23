@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseActivity } from "../src/github/index.js";
-import { growthFor, parseHexColor, sceneFromActivity, spiritsFor } from "../src/mapping.js";
+import { parseActivity } from "../../../src/github/index.js";
+import { growthFor, sceneFromActivity, spiritsFor } from "../../../src/themes/bonsai/mapping.js";
 
 function fixture(name: string) {
-  const body: unknown = JSON.parse(readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), "utf8"));
+  const body: unknown = JSON.parse(readFileSync(new URL(`../../../fixtures/${name}.json`, import.meta.url), "utf8"));
   return parseActivity(body);
 }
 
@@ -25,14 +25,6 @@ describe("growthFor", () => {
 describe("spiritsFor", () => {
   it("adds one spirit each time the best streak doubles", () => {
     expect([0, 1, 2, 3, 4, 8, 15, 16, 134].map(spiritsFor)).toEqual([0, 0, 1, 1, 2, 3, 3, 4, 7]);
-  });
-});
-
-describe("parseHexColor", () => {
-  it("reads GitHub language colors and rejects junk", () => {
-    expect(parseHexColor("#3178c6")).toEqual([49, 120, 198]);
-    expect(parseHexColor("3178C6")).toEqual([49, 120, 198]);
-    expect(parseHexColor("blue")).toBeNull();
   });
 });
 

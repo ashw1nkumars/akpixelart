@@ -79,607 +79,6 @@ function scalePixels(pixels, width, height, factor) {
   return out;
 }
 
-// src/art/palette.ts
-var C = {
-  SKY0: 0,
-  SKY1: 1,
-  SKY2: 2,
-  SKY3: 3,
-  SUN: 4,
-  SUN_GLOW: 5,
-  CLOUD: 6,
-  CLOUD_SHADE: 7,
-  HILL_FAR: 8,
-  HILL_NEAR: 9,
-  SHELF_LIGHT: 10,
-  SHELF_MID: 11,
-  SHELF_DARK: 12,
-  POT_LIGHT: 13,
-  POT_MID: 14,
-  POT_DARK: 15,
-  SOIL: 16,
-  SOIL_LIGHT: 17,
-  MOSS: 18,
-  TRUNK_LIGHT: 19,
-  TRUNK_MID: 20,
-  TRUNK_DARK: 21,
-  SPIRIT: 22,
-  SPIRIT_SHADE: 23,
-  SPIRIT_EYE: 24,
-  PETAL: 25,
-  PETAL_LIGHT: 26,
-  LEAF: 27
-};
-var MAX_LEAF_GROUPS = 3;
-var LEAF_DARK = 0;
-var LEAF_MID = 1;
-var LEAF_LIGHT = 2;
-function leafColor(group, shade) {
-  return C.LEAF + group * 3 + shade;
-}
-var GREEN_HUE = 110;
-var GREEN_PULL = 0.45;
-var FALLBACK_LEAF = [84, 150, 74];
-function hex(value) {
-  const n = parseInt(value.slice(1), 16);
-  return [n >> 16 & 255, n >> 8 & 255, n & 255];
-}
-function rgbToHsl([r, g, b]) {
-  const rn = r / 255;
-  const gn = g / 255;
-  const bn = b / 255;
-  const max = Math.max(rn, gn, bn);
-  const min = Math.min(rn, gn, bn);
-  const l = (max + min) / 2;
-  if (max === min) return [0, 0, l];
-  const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  let h;
-  if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
-  else if (max === gn) h = (bn - rn) / d + 2;
-  else h = (rn - gn) / d + 4;
-  return [h * 60, s, l];
-}
-function hslToRgb(h, s, l) {
-  const hue = (h % 360 + 360) % 360;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n) => {
-    const k = (n + hue / 30) % 12;
-    return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-  };
-  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
-}
-function leafRamp(base) {
-  const [hue, s] = rgbToHsl(base);
-  const toGreen = (GREEN_HUE - hue + 540) % 360 - 180;
-  const h = hue + toGreen * GREEN_PULL;
-  const sat = Math.min(0.62, Math.max(0.4, s));
-  return [hslToRgb(h + 12, sat, 0.22), hslToRgb(h, sat, 0.37), hslToRgb(h - 16, sat * 0.95, 0.55)];
-}
-var SKY = {
-  clear: [hex("#6fa8d6"), hex("#94c2e4"), hex("#b9d9ee"), hex("#e3eedd")],
-  overcast: [hex("#7d8793"), hex("#98a1ab"), hex("#b4bbc3"), hex("#cfd3d6")]
-};
-var WEATHER_COLORS = {
-  // sun, sun glow, cloud, cloud shade, far hills, near hills
-  clear: [hex("#fff3b0"), hex("#fde58f"), hex("#ffffff"), hex("#d6e4ee"), hex("#a9c7d6"), hex("#8fb59a")],
-  overcast: [hex("#cfd3d6"), hex("#cfd3d6"), hex("#b5bbc2"), hex("#8e97a1"), hex("#9aa8b3"), hex("#7f9488")]
-};
-var FIXED = [
-  hex("#c9955a"),
-  hex("#a8733f"),
-  hex("#7a4f2b"),
-  // shelf
-  hex("#6fa5a8"),
-  hex("#3f7a86"),
-  hex("#2b5461"),
-  // pot
-  hex("#4a3626"),
-  hex("#6b5038"),
-  hex("#5f8f4a"),
-  // soil, moss
-  hex("#a37a55"),
-  hex("#7a5538"),
-  hex("#4f3524"),
-  // trunk
-  hex("#f6f3ea"),
-  hex("#c4c7cc"),
-  hex("#20242c"),
-  // spirit
-  hex("#f4a6c0"),
-  hex("#fde0ea")
-  // petals
-];
-function buildPalette(weather, leafColors) {
-  const colors = leafColors.length > 0 ? leafColors.slice(0, MAX_LEAF_GROUPS) : [FALLBACK_LEAF];
-  const palette = [...SKY[weather], ...WEATHER_COLORS[weather], ...FIXED];
-  for (let g = 0; g < MAX_LEAF_GROUPS; g++) palette.push(...leafRamp(colors[g % colors.length]));
-  return palette;
-}
-
-// src/art/stage.ts
-var WIDTH = 160;
-var HEIGHT = 120;
-var CENTER_X = 80;
-var SOIL_Y = 88;
-var TABLE_TOP = 96;
-var BAYER = [0, 2, 3, 1];
-function bayer(x, y) {
-  return (BAYER[(y & 1) * 2 + (x & 1)] + 0.5) / 4;
-}
-function sky(canvas) {
-  const bands = 4;
-  for (let y = 0; y < TABLE_TOP; y++) {
-    const v = y / TABLE_TOP * (bands - 1);
-    const base = Math.min(bands - 2, Math.floor(v));
-    const frac = Math.min(1, Math.max(0, (v - base - 0.4) / 0.2));
-    for (let x = 0; x < WIDTH; x++) canvas.set(x, y, C.SKY0 + base + (frac > bayer(x, y) ? 1 : 0));
-  }
-}
-function sun(canvas, x, y) {
-  for (let j = -9; j <= 9; j++) {
-    for (let i = -9; i <= 9; i++) {
-      const d = Math.hypot(i, j);
-      if (d > 5.5 && d < 9 && (d - 5.5) / 3.5 < bayer(x + i, y + j) * 0.7) canvas.set(x + i, y + j, C.SUN_GLOW);
-    }
-  }
-  canvas.disc(x, y, 5, C.SUN);
-}
-function cloud(canvas, rng, cx, cy, size, overcast) {
-  const puffs = 4 + Math.floor(size / 4);
-  const spots = [];
-  for (let i = 0; i < puffs; i++) {
-    spots.push([cx + (i - puffs / 2) * size * 0.55 + rng.range(-2, 2), cy + rng.range(-2, 1), size * rng.range(0.45, 0.8)]);
-  }
-  if (overcast) for (const [x, y, r] of spots) canvas.ellipse(x, y + 2, r, r * 0.6, C.CLOUD_SHADE);
-  for (const [x, y, r] of spots) canvas.ellipse(x, y, r, r * 0.6, C.CLOUD);
-}
-function hills(canvas, rng) {
-  const layers = [
-    [C.HILL_FAR, 74, 6],
-    [C.HILL_NEAR, 82, 5]
-  ];
-  for (const [color, base, amp] of layers) {
-    const p1 = rng.range(0, 6.28);
-    const p2 = rng.range(0, 6.28);
-    const f1 = rng.range(0.025, 0.045);
-    const f2 = rng.range(0.07, 0.1);
-    for (let x = 0; x < WIDTH; x++) {
-      const top = Math.round(base - amp * (0.7 * Math.sin(x * f1 + p1) + 0.3 * Math.sin(x * f2 + p2)));
-      for (let y = top; y < TABLE_TOP; y++) canvas.set(x, y, color);
-    }
-  }
-}
-function table(canvas, rng) {
-  canvas.fillRect(0, TABLE_TOP, WIDTH, 10, C.SHELF_LIGHT);
-  canvas.fillRect(0, TABLE_TOP + 10, WIDTH, HEIGHT - TABLE_TOP - 10, C.SHELF_MID);
-  canvas.fillRect(0, TABLE_TOP + 10, WIDTH, 1, C.SHELF_DARK);
-  for (let x = 0; x < WIDTH; x++) if (rng.chance(0.08)) canvas.set(x, TABLE_TOP + rng.int(1, 8), C.SHELF_MID);
-  for (let i = 0; i < 40; i++) {
-    const x = rng.int(0, WIDTH - 6);
-    const y = rng.int(TABLE_TOP + 12, HEIGHT - 1);
-    canvas.fillRect(x, y, rng.int(3, 8), 1, C.SHELF_DARK);
-  }
-  canvas.fillRect(0, HEIGHT - 1, WIDTH, 1, C.SHELF_DARK);
-}
-function pot(canvas) {
-  const left = CENTER_X - 21;
-  const rimTop = SOIL_Y + 1;
-  canvas.ellipse(CENTER_X, TABLE_TOP + 6, 22, 3, C.SHELF_DARK);
-  for (let row = 0; row < 11; row++) {
-    const inset = row < 3 ? 0 : Math.floor((row - 2) / 3);
-    const y = rimTop + row;
-    canvas.fillRect(left + inset, y, 42 - inset * 2, 1, C.POT_MID);
-    canvas.set(left + inset, y, C.POT_LIGHT);
-    canvas.set(left + inset + 1, y, C.POT_LIGHT);
-    canvas.set(left + 41 - inset, y, C.POT_DARK);
-    canvas.set(left + 40 - inset, y, C.POT_DARK);
-  }
-  canvas.fillRect(left - 1, rimTop, 44, 3, C.POT_LIGHT);
-  canvas.fillRect(left - 1, rimTop + 2, 44, 1, C.POT_DARK);
-  canvas.fillRect(left + 3, rimTop + 6, 36, 1, C.POT_DARK);
-  canvas.fillRect(left + 6, TABLE_TOP + 4, 4, 2, C.POT_DARK);
-  canvas.fillRect(left + 32, TABLE_TOP + 4, 4, 2, C.POT_DARK);
-}
-function soil(canvas, rng) {
-  canvas.ellipse(CENTER_X, SOIL_Y, 20, 2, C.SOIL);
-  for (let i = 0; i < 26; i++) {
-    const x = CENTER_X + rng.int(-18, 18);
-    const y = SOIL_Y + rng.int(-1, 1);
-    canvas.set(x, y, rng.chance(0.55) ? C.MOSS : C.SOIL_LIGHT);
-  }
-}
-function paintStage(canvas, rng, weather) {
-  sky(canvas);
-  if (weather === "clear") {
-    sun(canvas, 132, 20);
-    cloud(canvas, rng.fork("cloud-a"), 34, 24, 9, false);
-    cloud(canvas, rng.fork("cloud-b"), 100, 42, 7, false);
-  } else {
-    cloud(canvas, rng.fork("cloud-a"), 30, 20, 11, true);
-    cloud(canvas, rng.fork("cloud-b"), 94, 14, 13, true);
-    cloud(canvas, rng.fork("cloud-c"), 134, 36, 10, true);
-  }
-  hills(canvas, rng.fork("hills"));
-  table(canvas, rng.fork("table"));
-  pot(canvas);
-  soil(canvas, rng.fork("soil"));
-}
-
-// src/art/motion.ts
-var SWAY_REACH = 50;
-var MAX_SWAY = 2.6;
-function swayOffset(y, t) {
-  const h = Math.min(1.2, Math.max(0, (SOIL_Y - y) / SWAY_REACH));
-  return MAX_SWAY * h ** 1.6 * Math.sin(2 * Math.PI * t - h * 0.9);
-}
-function swayLimb(limb, t) {
-  return { ...limb, points: limb.points.map((p) => ({ x: p.x + swayOffset(p.y, t), y: p.y })) };
-}
-function swayPad(pad, t) {
-  return { ...pad, cx: pad.cx + swayOffset(pad.cy, t) };
-}
-function swayTree(tree, t) {
-  return { limbs: tree.limbs.map((l) => swayLimb(l, t)), pads: tree.pads.map((p) => swayPad(p, t)) };
-}
-
-// src/art/paint.ts
-function paintLimb(canvas, rng, limb) {
-  const { points } = limb;
-  const radiusAt = (t) => limb.startRadius + (limb.endRadius - limb.startRadius) * t;
-  const stamps = [];
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i];
-    const b = points[i + 1];
-    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
-    for (let s = 0; s < steps; s++) {
-      const f = s / steps;
-      stamps.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, r: radiusAt((i + f) / (points.length - 1)) });
-    }
-  }
-  for (const pass of [C.TRUNK_DARK, C.TRUNK_MID, C.TRUNK_LIGHT]) {
-    const shift = pass === C.TRUNK_DARK ? 0 : pass === C.TRUNK_MID ? 0.7 : 1.4;
-    const shrink = pass === C.TRUNK_DARK ? 0 : pass === C.TRUNK_MID ? 0.6 : 1.1;
-    for (const s of stamps) {
-      const r = Math.max(0.4, s.r - shrink);
-      if (r <= 0.5) canvas.set(s.x - shift * 0.5, s.y, pass);
-      else canvas.ellipse(s.x - shift, s.y, r, Math.max(r, 0.5), pass);
-    }
-  }
-  if (limb.startRadius > 2.5) {
-    const base = points[0];
-    for (const side of [-1, 1]) {
-      canvas.ellipse(base.x + side * (limb.startRadius + 1.5), base.y, 2.5, 1, C.TRUNK_DARK);
-      canvas.set(base.x + side * (limb.startRadius + 0.5), base.y - 1, C.TRUNK_MID);
-    }
-    for (let i = 0; i < 4; i++) canvas.set(base.x + rng.int(-1, 1) * limb.startRadius * 0.6, base.y - rng.int(1, 8), C.TRUNK_DARK);
-  }
-}
-function blobs(rng, pad) {
-  const count = 5 + Math.round(pad.rx / 2.2);
-  const out = [{ x: pad.cx, y: pad.cy, r: pad.ry }];
-  for (let i = 0; i < count; i++) {
-    const angle = rng.range(0, Math.PI * 2);
-    const dist = Math.sqrt(rng.float());
-    out.push({
-      x: pad.cx + Math.cos(angle) * (pad.rx - pad.ry * 0.6) * dist,
-      y: pad.cy + Math.sin(angle) * pad.ry * 0.45 * dist,
-      r: pad.ry * rng.range(0.55, 0.9)
-    });
-  }
-  return out;
-}
-function paintPad(canvas, rng, pad) {
-  const dark = leafColor(pad.group, LEAF_DARK);
-  const mid = leafColor(pad.group, LEAF_MID);
-  const light = leafColor(pad.group, LEAF_LIGHT);
-  const parts = blobs(rng, pad);
-  for (const b of parts) canvas.disc(b.x, b.y, b.r, dark);
-  for (const b of parts) canvas.disc(b.x - 1, b.y - 1.5, Math.max(1, b.r - 1.2), mid);
-  for (const b of parts) {
-    for (let x = Math.floor(b.x - b.r); x <= Math.ceil(b.x + b.r); x++) {
-      const y = Math.round(b.y + b.r - 0.5);
-      if (canvas.get(x, y) === mid && Math.hypot(x - b.x, b.r - 0.5) < b.r) canvas.set(x, y, dark);
-    }
-  }
-  for (const b of parts) {
-    if (b.r < 2) continue;
-    canvas.disc(b.x - 2, b.y - 2.6, Math.max(0.6, b.r - 2.6), light);
-  }
-  const texture = Math.round(pad.rx * pad.ry * 0.35);
-  for (let i = 0; i < texture; i++) {
-    const x = Math.round(pad.cx + rng.range(-pad.rx, pad.rx));
-    const y = Math.round(pad.cy + rng.range(-pad.ry, pad.ry * 0.7));
-    const here = canvas.get(x, y);
-    if (here === mid) canvas.set(x, y, rng.chance(0.55) ? light : dark);
-    else if (here === light && rng.chance(0.3)) canvas.set(x, y, mid);
-  }
-}
-function paintSpirit(canvas, at, tilt, blink = false) {
-  const x = Math.round(at.x);
-  const y = Math.round(at.y);
-  canvas.fillRect(x - 1, y - 3, 3, 3, C.SPIRIT);
-  canvas.fillRect(x + 1, y - 3, 1, 3, C.SPIRIT_SHADE);
-  const hx = x + tilt;
-  const hy = y - 9;
-  canvas.ellipse(hx, hy + 2, 4, 3, C.SPIRIT);
-  canvas.fillRect(hx + 3, hy + 1, 1, 3, C.SPIRIT_SHADE);
-  canvas.fillRect(hx - 2, hy + 5, 5, 1, C.SPIRIT_SHADE);
-  const eyeHeight = blink ? 1 : 2;
-  canvas.fillRect(hx - 2, hy + 3 - eyeHeight, 1, eyeHeight, C.SPIRIT_EYE);
-  canvas.fillRect(hx + 1, hy + 3 - eyeHeight, 1, eyeHeight, C.SPIRIT_EYE);
-  canvas.set(hx, hy + 4, C.SPIRIT_EYE);
-}
-function placeBlossoms(rng, pads, amount) {
-  const total = pads.reduce((sum, p) => sum + p.rx * p.ry, 0);
-  const count = Math.round(Math.min(1, Math.max(0, amount)) * total * 0.07);
-  const out = [];
-  for (let i = 0; i < count; i++) {
-    let roll = rng.range(0, total);
-    const pad = pads.find((p) => (roll -= p.rx * p.ry) <= 0) ?? pads[0];
-    const angle = rng.range(0, Math.PI * 2);
-    const dist = Math.sqrt(rng.range(0.1, 0.8));
-    out.push({
-      x: Math.round(pad.cx + Math.cos(angle) * pad.rx * dist),
-      y: Math.round(pad.cy + Math.min(0.2, Math.sin(angle)) * pad.ry * dist),
-      swayY: pad.cy,
-      extra: rng.chance(0.5)
-    });
-  }
-  return out;
-}
-function paintBlossom(canvas, blossom, dx) {
-  const x = Math.round(blossom.x + dx);
-  canvas.set(x, blossom.y, C.PETAL);
-  canvas.set(x + 1, blossom.y, C.PETAL_LIGHT);
-  if (blossom.extra) canvas.set(x, blossom.y + 1, C.PETAL);
-}
-var VISIBLE_SHARE = 0.85;
-function paintFaller(canvas, f, t) {
-  const u = (t + f.phase) % 1;
-  if (u > VISIBLE_SHARE) return;
-  const v = u / VISIBLE_SHARE;
-  const x = Math.round(f.x + f.drift * Math.sin(v * Math.PI * 3));
-  const y = Math.round(f.fromY + (f.toY - f.fromY) * v);
-  canvas.set(x, y, f.color);
-  if (f.petal && Math.floor(v * 7) % 2 === 0) canvas.set(x + 1, y, C.PETAL_LIGHT);
-}
-
-// src/art/prng.ts
-function hashSeed(text) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-var Rng = class _Rng {
-  state;
-  constructor(seed) {
-    this.state = (typeof seed === "string" ? hashSeed(seed) : seed) >>> 0;
-  }
-  /** Uniform in [0, 1). */
-  float() {
-    this.state = this.state + 1831565813 >>> 0;
-    let t = this.state;
-    t = Math.imul(t ^ t >>> 15, t | 1);
-    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  }
-  range(min, max) {
-    return min + (max - min) * this.float();
-  }
-  /** Integer in [min, max], both inclusive. */
-  int(min, max) {
-    return min + Math.floor(this.float() * (max - min + 1));
-  }
-  chance(probability) {
-    return this.float() < probability;
-  }
-  pick(items) {
-    if (items.length === 0) throw new RangeError("cannot pick from an empty list");
-    return items[Math.floor(this.float() * items.length)];
-  }
-  shuffle(items) {
-    const out = items.slice();
-    for (let i = out.length - 1; i > 0; i--) {
-      const j = Math.floor(this.float() * (i + 1));
-      [out[i], out[j]] = [out[j], out[i]];
-    }
-    return out;
-  }
-  /** A separate stream per label. Fork before drawing from the parent so each part of the art stays independent. */
-  fork(label) {
-    return new _Rng(hashSeed(`${this.state}:${label}`));
-  }
-};
-
-// src/art/tree.ts
-var MIN_PERCH_GAP = 14;
-var TABLE_SEAT_Y = 101;
-var lerp = (a, b, t) => a + (b - a) * t;
-var rad = (deg) => deg * Math.PI / 180;
-function trunkLimb(rng, g) {
-  const height = lerp(13, 46, g);
-  const steps = Math.max(4, Math.ceil(height / 3));
-  const amp = lerp(2, 7, g) * rng.range(0.7, 1.2);
-  const phase = rng.range(0, Math.PI * 2);
-  const slant = rng.range(-6, 6) * g;
-  const points = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const sway = amp * (Math.sin(t * Math.PI * 1.6 + phase) - Math.sin(phase)) * t;
-    points.push({ x: CENTER_X + sway + slant * t, y: SOIL_Y - t * height });
-  }
-  return { points, startRadius: lerp(1.6, 5, g), endRadius: lerp(0.9, 1.5, g) };
-}
-function branchLimb(rng, from, side, length, rise) {
-  const steps = 6;
-  const points = [from];
-  let { x, y } = from;
-  for (let i = 1; i <= steps; i++) {
-    const angle = rad(rise + (i / steps - 0.5) * 30);
-    x += side * Math.cos(angle) * (length / steps);
-    y -= Math.sin(angle) * (length / steps);
-    points.push({ x, y });
-  }
-  return { points, startRadius: Math.max(1, length / 14), endRadius: 0.6 };
-}
-function pointAlong(limb, t) {
-  const f = t * (limb.points.length - 1);
-  const i = Math.min(limb.points.length - 2, Math.floor(f));
-  const a = limb.points[i];
-  const b = limb.points[i + 1];
-  return { x: lerp(a.x, b.x, f - i), y: lerp(a.y, b.y, f - i) };
-}
-var clampPad = (pad) => ({
-  ...pad,
-  cx: Math.min(WIDTH - 6 - pad.rx, Math.max(6 + pad.rx, pad.cx)),
-  cy: Math.max(8 + pad.ry, pad.cy)
-});
-function generateTree(params) {
-  const g = Math.min(1, Math.max(0, params.growth));
-  const root = new Rng(`tree:${params.seed}`);
-  const shape = root.fork("shape");
-  const style = root.fork("style");
-  const trunk = trunkLimb(shape, g);
-  const limbs = [trunk];
-  const pads = [];
-  const groups = Math.max(1, Math.min(MAX_LEAF_GROUPS, params.leafGroups));
-  const nextGroup = (first) => {
-    if (first || groups === 1) return 0;
-    const roll = style.float();
-    return roll < 0.5 ? 0 : roll < 0.8 ? Math.min(1, groups - 1) : groups - 1;
-  };
-  const top = trunk.points[trunk.points.length - 1];
-  const crownRx = lerp(7, 19, g) * style.range(0.9, 1.1);
-  pads.push(clampPad({ cx: top.x, cy: top.y - 3, rx: crownRx, ry: crownRx * 0.55, group: nextGroup(true) }));
-  const branches = Math.round(lerp(0, 6, Math.min(1, g * 1.15)));
-  const firstSide = shape.chance(0.5) ? 1 : -1;
-  for (let i = 0; i < branches; i++) {
-    const side = i % 2 === 0 ? firstSide : -firstSide;
-    const t = lerp(0.3, 0.82, (i + shape.range(0.2, 0.8)) / branches);
-    const anchor = pointAlong(trunk, t);
-    const length = lerp(8, 24, g) * (1.2 - 0.55 * t) * shape.range(0.85, 1.15);
-    const limb = branchLimb(shape, anchor, side, length, shape.range(24, 42));
-    limbs.push(limb);
-    const tip = limb.points[limb.points.length - 1];
-    const rx = lerp(5.5, 14, g) * (1.1 - 0.35 * t) * style.range(0.85, 1.15);
-    pads.push(clampPad({ cx: tip.x, cy: tip.y - 2, rx, ry: rx * style.range(0.5, 0.62), group: nextGroup(false) }));
-    if (g > 0.4 && style.chance(0.65)) {
-      const from = pointAlong(limb, 0.55);
-      const twig = branchLimb(shape, from, side, length * 0.45, shape.range(45, 65));
-      limbs.push(twig);
-      const end = twig.points[twig.points.length - 1];
-      const trx = rx * 0.6;
-      pads.push(clampPad({ cx: end.x, cy: end.y - 2, rx: trx, ry: trx * 0.55, group: nextGroup(false) }));
-    }
-  }
-  const perchRng = root.fork("perches");
-  const order = perchRng.shuffle(pads);
-  const candidates = [
-    ...order.map((pad) => ({ x: pad.cx + perchRng.range(-0.3, 0.3) * pad.rx, y: pad.cy - pad.ry * 0.45, swayY: pad.cy })),
-    ...order.map((pad) => ({ x: pad.cx - 0.7 * pad.rx, y: pad.cy + pad.ry * 0.1, swayY: pad.cy }))
-  ];
-  const spaced = [];
-  const crowded = [];
-  for (const spot of candidates) {
-    const far = spaced.every((p) => Math.hypot(p.x - spot.x, p.y - spot.y) >= MIN_PERCH_GAP);
-    (far ? spaced : crowded).push(spot);
-  }
-  const table2 = [
-    { x: CENTER_X - 34, y: TABLE_SEAT_Y, swayY: SOIL_Y },
-    { x: CENTER_X + 34, y: TABLE_SEAT_Y, swayY: SOIL_Y }
-  ];
-  const perches = [...spaced, ...table2, ...crowded];
-  return { limbs, pads, perches };
-}
-
-// src/art/scene.ts
-var MAX_SPIRITS = 6;
-var DEFAULT_FRAMES = 36;
-var FRAME_DELAY_MS = 100;
-var POT_LEFT = 59;
-var POT_RIGHT = 101;
-var TABLE_SURFACE = 99;
-function makeFallers(rng, pads, growth, blossoms) {
-  const out = [];
-  const petals = Math.round(blossoms * 8);
-  const leaves = 2 + Math.round(growth * 4);
-  for (let i = 0; i < petals + leaves; i++) {
-    const pad = rng.pick(pads);
-    const petal = i < petals;
-    const x = pad.cx + rng.range(-0.8, 0.8) * pad.rx;
-    const overPot = x > POT_LEFT && x < POT_RIGHT;
-    out.push({
-      x,
-      fromY: pad.cy + pad.ry * 0.5,
-      toY: overPot ? SOIL_Y - 1 : TABLE_SURFACE + rng.int(0, 5),
-      drift: rng.range(2, 5) * (rng.chance(0.5) ? 1 : -1),
-      phase: rng.float(),
-      color: petal ? C.PETAL : leafColor(pad.group, rng.chance(0.5) ? LEAF_LIGHT : LEAF_MID),
-      petal
-    });
-  }
-  return out;
-}
-function prepare(params) {
-  const root = new Rng(`scene:${params.seed}`);
-  const background = new Canvas(WIDTH, HEIGHT);
-  paintStage(background, root.fork("stage"), params.weather);
-  const groups = Math.min(MAX_LEAF_GROUPS, Math.max(1, params.leafColors.length));
-  const tree = generateTree({ seed: params.seed, growth: params.growth, leafGroups: groups });
-  const padOrder = tree.pads.map((_, i) => i).sort((a, b) => tree.pads[a].cy - tree.pads[b].cy);
-  const count = Math.min(MAX_SPIRITS, Math.max(0, Math.floor(params.spirits)), tree.perches.length);
-  const mood = root.fork("spirits");
-  return {
-    params,
-    background,
-    tree,
-    padOrder,
-    blossoms: placeBlossoms(root.fork("blossoms"), tree.pads, params.blossoms),
-    spirits: tree.perches.slice(0, count).map((perch) => ({
-      perch,
-      tiltPhase: mood.float(),
-      blinkAt: mood.float()
-    })),
-    fallers: makeFallers(root.fork("fall"), tree.pads, params.growth, params.blossoms)
-  };
-}
-function tiltAt(spirit, t) {
-  const wave = Math.sin(2 * Math.PI * (t + spirit.tiltPhase));
-  return wave > 0.45 ? 1 : wave < -0.45 ? -1 : 0;
-}
-function drawFrame(p, frame, frames) {
-  const t = frame / frames;
-  const canvas = new Canvas(WIDTH, HEIGHT);
-  canvas.pixels.set(p.background.pixels);
-  const paint = new Rng(`paint:${p.params.seed}`);
-  const swayed = swayTree(p.tree, t);
-  swayed.limbs.forEach((limb, i) => paintLimb(canvas, paint.fork(`limb:${i}`), limb));
-  for (const i of p.padOrder) paintPad(canvas, paint.fork(`pad:${i}`), swayed.pads[i]);
-  for (const b of p.blossoms) paintBlossom(canvas, b, swayOffset(b.swayY, t));
-  p.spirits.forEach((s) => {
-    const at = { x: s.perch.x + swayOffset(s.perch.swayY, t), y: s.perch.y };
-    const blink = frame === Math.floor(s.blinkAt * frames);
-    paintSpirit(canvas, at, tiltAt(s, t), blink);
-  });
-  for (const f of p.fallers) paintFaller(canvas, f, t);
-  return canvas;
-}
-function renderAnimation(params, frames = DEFAULT_FRAMES) {
-  if (!Number.isInteger(frames) || frames < 1) throw new RangeError("frames must be a positive integer");
-  const prepared = prepare(params);
-  return {
-    width: WIDTH,
-    height: HEIGHT,
-    palette: buildPalette(params.weather, params.leafColors),
-    frames: Array.from({ length: frames }, (_, i) => drawFrame(prepared, i, frames).pixels),
-    delayMs: FRAME_DELAY_MS
-  };
-}
-
 // src/gif/lzw.ts
 var MAX_CODES = 4096;
 var BitWriter = class {
@@ -995,15 +394,17 @@ function computeStreaks(days) {
   return { current, best, lastDayCount, activeDays };
 }
 
-// src/mapping.ts
-var FULL_GROWTH_TOTAL = 5e3;
-var FULL_BLOOM_STREAK = 30;
+// src/art/color.ts
 function parseHexColor(hex2) {
   const match = /^#?([0-9a-f]{6})$/i.exec(hex2);
   if (!match) return null;
   const n = parseInt(match[1], 16);
   return [n >> 16 & 255, n >> 8 & 255, n & 255];
 }
+
+// src/themes/bonsai/mapping.ts
+var FULL_GROWTH_TOTAL = 5e3;
+var FULL_BLOOM_STREAK = 30;
 function growthFor(total) {
   if (total <= 0) return 0;
   const linear = Math.log(1 + total) / Math.log(1 + FULL_GROWTH_TOTAL);
@@ -1025,11 +426,631 @@ function sceneFromActivity(activity) {
   };
 }
 
+// src/themes/bonsai/palette.ts
+var C = {
+  SKY0: 0,
+  SKY1: 1,
+  SKY2: 2,
+  SKY3: 3,
+  SUN: 4,
+  SUN_GLOW: 5,
+  CLOUD: 6,
+  CLOUD_SHADE: 7,
+  HILL_FAR: 8,
+  HILL_NEAR: 9,
+  SHELF_LIGHT: 10,
+  SHELF_MID: 11,
+  SHELF_DARK: 12,
+  POT_LIGHT: 13,
+  POT_MID: 14,
+  POT_DARK: 15,
+  SOIL: 16,
+  SOIL_LIGHT: 17,
+  MOSS: 18,
+  TRUNK_LIGHT: 19,
+  TRUNK_MID: 20,
+  TRUNK_DARK: 21,
+  SPIRIT: 22,
+  SPIRIT_SHADE: 23,
+  SPIRIT_EYE: 24,
+  PETAL: 25,
+  PETAL_LIGHT: 26,
+  LEAF: 27
+};
+var MAX_LEAF_GROUPS = 3;
+var LEAF_DARK = 0;
+var LEAF_MID = 1;
+var LEAF_LIGHT = 2;
+function leafColor(group, shade) {
+  return C.LEAF + group * 3 + shade;
+}
+var GREEN_HUE = 110;
+var GREEN_PULL = 0.45;
+var FALLBACK_LEAF = [84, 150, 74];
+function hex(value) {
+  const n = parseInt(value.slice(1), 16);
+  return [n >> 16 & 255, n >> 8 & 255, n & 255];
+}
+function rgbToHsl([r, g, b]) {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h;
+  if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+  else if (max === gn) h = (bn - rn) / d + 2;
+  else h = (rn - gn) / d + 4;
+  return [h * 60, s, l];
+}
+function hslToRgb(h, s, l) {
+  const hue = (h % 360 + 360) % 360;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => {
+    const k = (n + hue / 30) % 12;
+    return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+}
+function leafRamp(base) {
+  const [hue, s] = rgbToHsl(base);
+  const toGreen = (GREEN_HUE - hue + 540) % 360 - 180;
+  const h = hue + toGreen * GREEN_PULL;
+  const sat = Math.min(0.62, Math.max(0.4, s));
+  return [hslToRgb(h + 12, sat, 0.22), hslToRgb(h, sat, 0.37), hslToRgb(h - 16, sat * 0.95, 0.55)];
+}
+var SKY = {
+  clear: [hex("#6fa8d6"), hex("#94c2e4"), hex("#b9d9ee"), hex("#e3eedd")],
+  overcast: [hex("#7d8793"), hex("#98a1ab"), hex("#b4bbc3"), hex("#cfd3d6")]
+};
+var WEATHER_COLORS = {
+  // sun, sun glow, cloud, cloud shade, far hills, near hills
+  clear: [hex("#fff3b0"), hex("#fde58f"), hex("#ffffff"), hex("#d6e4ee"), hex("#a9c7d6"), hex("#8fb59a")],
+  overcast: [hex("#cfd3d6"), hex("#cfd3d6"), hex("#b5bbc2"), hex("#8e97a1"), hex("#9aa8b3"), hex("#7f9488")]
+};
+var FIXED = [
+  hex("#c9955a"),
+  hex("#a8733f"),
+  hex("#7a4f2b"),
+  // shelf
+  hex("#6fa5a8"),
+  hex("#3f7a86"),
+  hex("#2b5461"),
+  // pot
+  hex("#4a3626"),
+  hex("#6b5038"),
+  hex("#5f8f4a"),
+  // soil, moss
+  hex("#a37a55"),
+  hex("#7a5538"),
+  hex("#4f3524"),
+  // trunk
+  hex("#f6f3ea"),
+  hex("#c4c7cc"),
+  hex("#20242c"),
+  // spirit
+  hex("#f4a6c0"),
+  hex("#fde0ea")
+  // petals
+];
+function buildPalette(weather, leafColors) {
+  const colors = leafColors.length > 0 ? leafColors.slice(0, MAX_LEAF_GROUPS) : [FALLBACK_LEAF];
+  const palette = [...SKY[weather], ...WEATHER_COLORS[weather], ...FIXED];
+  for (let g = 0; g < MAX_LEAF_GROUPS; g++) palette.push(...leafRamp(colors[g % colors.length]));
+  return palette;
+}
+
+// src/themes/bonsai/stage.ts
+var WIDTH = 160;
+var HEIGHT = 120;
+var CENTER_X = 80;
+var SOIL_Y = 88;
+var TABLE_TOP = 96;
+var BAYER = [0, 2, 3, 1];
+function bayer(x, y) {
+  return (BAYER[(y & 1) * 2 + (x & 1)] + 0.5) / 4;
+}
+function sky(canvas) {
+  const bands = 4;
+  for (let y = 0; y < TABLE_TOP; y++) {
+    const v = y / TABLE_TOP * (bands - 1);
+    const base = Math.min(bands - 2, Math.floor(v));
+    const frac = Math.min(1, Math.max(0, (v - base - 0.4) / 0.2));
+    for (let x = 0; x < WIDTH; x++) canvas.set(x, y, C.SKY0 + base + (frac > bayer(x, y) ? 1 : 0));
+  }
+}
+function sun(canvas, x, y) {
+  for (let j = -9; j <= 9; j++) {
+    for (let i = -9; i <= 9; i++) {
+      const d = Math.hypot(i, j);
+      if (d > 5.5 && d < 9 && (d - 5.5) / 3.5 < bayer(x + i, y + j) * 0.7) canvas.set(x + i, y + j, C.SUN_GLOW);
+    }
+  }
+  canvas.disc(x, y, 5, C.SUN);
+}
+function cloud(canvas, rng, cx, cy, size, overcast) {
+  const puffs = 4 + Math.floor(size / 4);
+  const spots = [];
+  for (let i = 0; i < puffs; i++) {
+    spots.push([cx + (i - puffs / 2) * size * 0.55 + rng.range(-2, 2), cy + rng.range(-2, 1), size * rng.range(0.45, 0.8)]);
+  }
+  if (overcast) for (const [x, y, r] of spots) canvas.ellipse(x, y + 2, r, r * 0.6, C.CLOUD_SHADE);
+  for (const [x, y, r] of spots) canvas.ellipse(x, y, r, r * 0.6, C.CLOUD);
+}
+function hills(canvas, rng) {
+  const layers = [
+    [C.HILL_FAR, 74, 6],
+    [C.HILL_NEAR, 82, 5]
+  ];
+  for (const [color, base, amp] of layers) {
+    const p1 = rng.range(0, 6.28);
+    const p2 = rng.range(0, 6.28);
+    const f1 = rng.range(0.025, 0.045);
+    const f2 = rng.range(0.07, 0.1);
+    for (let x = 0; x < WIDTH; x++) {
+      const top = Math.round(base - amp * (0.7 * Math.sin(x * f1 + p1) + 0.3 * Math.sin(x * f2 + p2)));
+      for (let y = top; y < TABLE_TOP; y++) canvas.set(x, y, color);
+    }
+  }
+}
+function table(canvas, rng) {
+  canvas.fillRect(0, TABLE_TOP, WIDTH, 10, C.SHELF_LIGHT);
+  canvas.fillRect(0, TABLE_TOP + 10, WIDTH, HEIGHT - TABLE_TOP - 10, C.SHELF_MID);
+  canvas.fillRect(0, TABLE_TOP + 10, WIDTH, 1, C.SHELF_DARK);
+  for (let x = 0; x < WIDTH; x++) if (rng.chance(0.08)) canvas.set(x, TABLE_TOP + rng.int(1, 8), C.SHELF_MID);
+  for (let i = 0; i < 40; i++) {
+    const x = rng.int(0, WIDTH - 6);
+    const y = rng.int(TABLE_TOP + 12, HEIGHT - 1);
+    canvas.fillRect(x, y, rng.int(3, 8), 1, C.SHELF_DARK);
+  }
+  canvas.fillRect(0, HEIGHT - 1, WIDTH, 1, C.SHELF_DARK);
+}
+function pot(canvas) {
+  const left = CENTER_X - 21;
+  const rimTop = SOIL_Y + 1;
+  canvas.ellipse(CENTER_X, TABLE_TOP + 6, 22, 3, C.SHELF_DARK);
+  for (let row = 0; row < 11; row++) {
+    const inset = row < 3 ? 0 : Math.floor((row - 2) / 3);
+    const y = rimTop + row;
+    canvas.fillRect(left + inset, y, 42 - inset * 2, 1, C.POT_MID);
+    canvas.set(left + inset, y, C.POT_LIGHT);
+    canvas.set(left + inset + 1, y, C.POT_LIGHT);
+    canvas.set(left + 41 - inset, y, C.POT_DARK);
+    canvas.set(left + 40 - inset, y, C.POT_DARK);
+  }
+  canvas.fillRect(left - 1, rimTop, 44, 3, C.POT_LIGHT);
+  canvas.fillRect(left - 1, rimTop + 2, 44, 1, C.POT_DARK);
+  canvas.fillRect(left + 3, rimTop + 6, 36, 1, C.POT_DARK);
+  canvas.fillRect(left + 6, TABLE_TOP + 4, 4, 2, C.POT_DARK);
+  canvas.fillRect(left + 32, TABLE_TOP + 4, 4, 2, C.POT_DARK);
+}
+function soil(canvas, rng) {
+  canvas.ellipse(CENTER_X, SOIL_Y, 20, 2, C.SOIL);
+  for (let i = 0; i < 26; i++) {
+    const x = CENTER_X + rng.int(-18, 18);
+    const y = SOIL_Y + rng.int(-1, 1);
+    canvas.set(x, y, rng.chance(0.55) ? C.MOSS : C.SOIL_LIGHT);
+  }
+}
+function paintStage(canvas, rng, weather) {
+  sky(canvas);
+  if (weather === "clear") {
+    sun(canvas, 132, 20);
+    cloud(canvas, rng.fork("cloud-a"), 34, 24, 9, false);
+    cloud(canvas, rng.fork("cloud-b"), 100, 42, 7, false);
+  } else {
+    cloud(canvas, rng.fork("cloud-a"), 30, 20, 11, true);
+    cloud(canvas, rng.fork("cloud-b"), 94, 14, 13, true);
+    cloud(canvas, rng.fork("cloud-c"), 134, 36, 10, true);
+  }
+  hills(canvas, rng.fork("hills"));
+  table(canvas, rng.fork("table"));
+  pot(canvas);
+  soil(canvas, rng.fork("soil"));
+}
+
+// src/themes/bonsai/motion.ts
+var SWAY_REACH = 50;
+var MAX_SWAY = 2.6;
+function swayOffset(y, t) {
+  const h = Math.min(1.2, Math.max(0, (SOIL_Y - y) / SWAY_REACH));
+  return MAX_SWAY * h ** 1.6 * Math.sin(2 * Math.PI * t - h * 0.9);
+}
+function swayLimb(limb, t) {
+  return { ...limb, points: limb.points.map((p) => ({ x: p.x + swayOffset(p.y, t), y: p.y })) };
+}
+function swayPad(pad, t) {
+  return { ...pad, cx: pad.cx + swayOffset(pad.cy, t) };
+}
+function swayTree(tree, t) {
+  return { limbs: tree.limbs.map((l) => swayLimb(l, t)), pads: tree.pads.map((p) => swayPad(p, t)) };
+}
+
+// src/themes/bonsai/paint.ts
+function paintLimb(canvas, rng, limb) {
+  const { points } = limb;
+  const radiusAt = (t) => limb.startRadius + (limb.endRadius - limb.startRadius) * t;
+  const stamps = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
+    for (let s = 0; s < steps; s++) {
+      const f = s / steps;
+      stamps.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, r: radiusAt((i + f) / (points.length - 1)) });
+    }
+  }
+  for (const pass of [C.TRUNK_DARK, C.TRUNK_MID, C.TRUNK_LIGHT]) {
+    const shift = pass === C.TRUNK_DARK ? 0 : pass === C.TRUNK_MID ? 0.7 : 1.4;
+    const shrink = pass === C.TRUNK_DARK ? 0 : pass === C.TRUNK_MID ? 0.6 : 1.1;
+    for (const s of stamps) {
+      const r = Math.max(0.4, s.r - shrink);
+      if (r <= 0.5) canvas.set(s.x - shift * 0.5, s.y, pass);
+      else canvas.ellipse(s.x - shift, s.y, r, Math.max(r, 0.5), pass);
+    }
+  }
+  if (limb.startRadius > 2.5) {
+    const base = points[0];
+    for (const side of [-1, 1]) {
+      canvas.ellipse(base.x + side * (limb.startRadius + 1.5), base.y, 2.5, 1, C.TRUNK_DARK);
+      canvas.set(base.x + side * (limb.startRadius + 0.5), base.y - 1, C.TRUNK_MID);
+    }
+    for (let i = 0; i < 4; i++) canvas.set(base.x + rng.int(-1, 1) * limb.startRadius * 0.6, base.y - rng.int(1, 8), C.TRUNK_DARK);
+  }
+}
+function blobs(rng, pad) {
+  const count = 5 + Math.round(pad.rx / 2.2);
+  const out = [{ x: pad.cx, y: pad.cy, r: pad.ry }];
+  for (let i = 0; i < count; i++) {
+    const angle = rng.range(0, Math.PI * 2);
+    const dist = Math.sqrt(rng.float());
+    out.push({
+      x: pad.cx + Math.cos(angle) * (pad.rx - pad.ry * 0.6) * dist,
+      y: pad.cy + Math.sin(angle) * pad.ry * 0.45 * dist,
+      r: pad.ry * rng.range(0.55, 0.9)
+    });
+  }
+  return out;
+}
+function paintPad(canvas, rng, pad) {
+  const dark = leafColor(pad.group, LEAF_DARK);
+  const mid = leafColor(pad.group, LEAF_MID);
+  const light = leafColor(pad.group, LEAF_LIGHT);
+  const parts = blobs(rng, pad);
+  for (const b of parts) canvas.disc(b.x, b.y, b.r, dark);
+  for (const b of parts) canvas.disc(b.x - 1, b.y - 1.5, Math.max(1, b.r - 1.2), mid);
+  for (const b of parts) {
+    for (let x = Math.floor(b.x - b.r); x <= Math.ceil(b.x + b.r); x++) {
+      const y = Math.round(b.y + b.r - 0.5);
+      if (canvas.get(x, y) === mid && Math.hypot(x - b.x, b.r - 0.5) < b.r) canvas.set(x, y, dark);
+    }
+  }
+  for (const b of parts) {
+    if (b.r < 2) continue;
+    canvas.disc(b.x - 2, b.y - 2.6, Math.max(0.6, b.r - 2.6), light);
+  }
+  const texture = Math.round(pad.rx * pad.ry * 0.35);
+  for (let i = 0; i < texture; i++) {
+    const x = Math.round(pad.cx + rng.range(-pad.rx, pad.rx));
+    const y = Math.round(pad.cy + rng.range(-pad.ry, pad.ry * 0.7));
+    const here = canvas.get(x, y);
+    if (here === mid) canvas.set(x, y, rng.chance(0.55) ? light : dark);
+    else if (here === light && rng.chance(0.3)) canvas.set(x, y, mid);
+  }
+}
+function paintSpirit(canvas, at, tilt, blink = false) {
+  const x = Math.round(at.x);
+  const y = Math.round(at.y);
+  canvas.fillRect(x - 1, y - 3, 3, 3, C.SPIRIT);
+  canvas.fillRect(x + 1, y - 3, 1, 3, C.SPIRIT_SHADE);
+  const hx = x + tilt;
+  const hy = y - 9;
+  canvas.ellipse(hx, hy + 2, 4, 3, C.SPIRIT);
+  canvas.fillRect(hx + 3, hy + 1, 1, 3, C.SPIRIT_SHADE);
+  canvas.fillRect(hx - 2, hy + 5, 5, 1, C.SPIRIT_SHADE);
+  const eyeHeight = blink ? 1 : 2;
+  canvas.fillRect(hx - 2, hy + 3 - eyeHeight, 1, eyeHeight, C.SPIRIT_EYE);
+  canvas.fillRect(hx + 1, hy + 3 - eyeHeight, 1, eyeHeight, C.SPIRIT_EYE);
+  canvas.set(hx, hy + 4, C.SPIRIT_EYE);
+}
+function placeBlossoms(rng, pads, amount) {
+  const total = pads.reduce((sum, p) => sum + p.rx * p.ry, 0);
+  const count = Math.round(Math.min(1, Math.max(0, amount)) * total * 0.07);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    let roll = rng.range(0, total);
+    const pad = pads.find((p) => (roll -= p.rx * p.ry) <= 0) ?? pads[0];
+    const angle = rng.range(0, Math.PI * 2);
+    const dist = Math.sqrt(rng.range(0.1, 0.8));
+    out.push({
+      x: Math.round(pad.cx + Math.cos(angle) * pad.rx * dist),
+      y: Math.round(pad.cy + Math.min(0.2, Math.sin(angle)) * pad.ry * dist),
+      swayY: pad.cy,
+      extra: rng.chance(0.5)
+    });
+  }
+  return out;
+}
+function paintBlossom(canvas, blossom, dx) {
+  const x = Math.round(blossom.x + dx);
+  canvas.set(x, blossom.y, C.PETAL);
+  canvas.set(x + 1, blossom.y, C.PETAL_LIGHT);
+  if (blossom.extra) canvas.set(x, blossom.y + 1, C.PETAL);
+}
+var VISIBLE_SHARE = 0.85;
+function paintFaller(canvas, f, t) {
+  const u = (t + f.phase) % 1;
+  if (u > VISIBLE_SHARE) return;
+  const v = u / VISIBLE_SHARE;
+  const x = Math.round(f.x + f.drift * Math.sin(v * Math.PI * 3));
+  const y = Math.round(f.fromY + (f.toY - f.fromY) * v);
+  canvas.set(x, y, f.color);
+  if (f.petal && Math.floor(v * 7) % 2 === 0) canvas.set(x + 1, y, C.PETAL_LIGHT);
+}
+
+// src/art/prng.ts
+function hashSeed(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+var Rng = class _Rng {
+  state;
+  constructor(seed) {
+    this.state = (typeof seed === "string" ? hashSeed(seed) : seed) >>> 0;
+  }
+  /** Uniform in [0, 1). */
+  float() {
+    this.state = this.state + 1831565813 >>> 0;
+    let t = this.state;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+  range(min, max) {
+    return min + (max - min) * this.float();
+  }
+  /** Integer in [min, max], both inclusive. */
+  int(min, max) {
+    return min + Math.floor(this.float() * (max - min + 1));
+  }
+  chance(probability) {
+    return this.float() < probability;
+  }
+  pick(items) {
+    if (items.length === 0) throw new RangeError("cannot pick from an empty list");
+    return items[Math.floor(this.float() * items.length)];
+  }
+  shuffle(items) {
+    const out = items.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(this.float() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
+  /** A separate stream per label. Fork before drawing from the parent so each part of the art stays independent. */
+  fork(label) {
+    return new _Rng(hashSeed(`${this.state}:${label}`));
+  }
+};
+
+// src/themes/bonsai/tree.ts
+var MIN_PERCH_GAP = 14;
+var TABLE_SEAT_Y = 101;
+var lerp = (a, b, t) => a + (b - a) * t;
+var rad = (deg) => deg * Math.PI / 180;
+function trunkLimb(rng, g) {
+  const height = lerp(13, 46, g);
+  const steps = Math.max(4, Math.ceil(height / 3));
+  const amp = lerp(2, 7, g) * rng.range(0.7, 1.2);
+  const phase = rng.range(0, Math.PI * 2);
+  const slant = rng.range(-6, 6) * g;
+  const points = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const sway = amp * (Math.sin(t * Math.PI * 1.6 + phase) - Math.sin(phase)) * t;
+    points.push({ x: CENTER_X + sway + slant * t, y: SOIL_Y - t * height });
+  }
+  return { points, startRadius: lerp(1.6, 5, g), endRadius: lerp(0.9, 1.5, g) };
+}
+function branchLimb(rng, from, side, length, rise) {
+  const steps = 6;
+  const points = [from];
+  let { x, y } = from;
+  for (let i = 1; i <= steps; i++) {
+    const angle = rad(rise + (i / steps - 0.5) * 30);
+    x += side * Math.cos(angle) * (length / steps);
+    y -= Math.sin(angle) * (length / steps);
+    points.push({ x, y });
+  }
+  return { points, startRadius: Math.max(1, length / 14), endRadius: 0.6 };
+}
+function pointAlong(limb, t) {
+  const f = t * (limb.points.length - 1);
+  const i = Math.min(limb.points.length - 2, Math.floor(f));
+  const a = limb.points[i];
+  const b = limb.points[i + 1];
+  return { x: lerp(a.x, b.x, f - i), y: lerp(a.y, b.y, f - i) };
+}
+var clampPad = (pad) => ({
+  ...pad,
+  cx: Math.min(WIDTH - 6 - pad.rx, Math.max(6 + pad.rx, pad.cx)),
+  cy: Math.max(8 + pad.ry, pad.cy)
+});
+function generateTree(params) {
+  const g = Math.min(1, Math.max(0, params.growth));
+  const root = new Rng(`tree:${params.seed}`);
+  const shape = root.fork("shape");
+  const style = root.fork("style");
+  const trunk = trunkLimb(shape, g);
+  const limbs = [trunk];
+  const pads = [];
+  const groups = Math.max(1, Math.min(MAX_LEAF_GROUPS, params.leafGroups));
+  const nextGroup = (first) => {
+    if (first || groups === 1) return 0;
+    const roll = style.float();
+    return roll < 0.5 ? 0 : roll < 0.8 ? Math.min(1, groups - 1) : groups - 1;
+  };
+  const top = trunk.points[trunk.points.length - 1];
+  const crownRx = lerp(7, 19, g) * style.range(0.9, 1.1);
+  pads.push(clampPad({ cx: top.x, cy: top.y - 3, rx: crownRx, ry: crownRx * 0.55, group: nextGroup(true) }));
+  const branches = Math.round(lerp(0, 6, Math.min(1, g * 1.15)));
+  const firstSide = shape.chance(0.5) ? 1 : -1;
+  for (let i = 0; i < branches; i++) {
+    const side = i % 2 === 0 ? firstSide : -firstSide;
+    const t = lerp(0.3, 0.82, (i + shape.range(0.2, 0.8)) / branches);
+    const anchor = pointAlong(trunk, t);
+    const length = lerp(8, 24, g) * (1.2 - 0.55 * t) * shape.range(0.85, 1.15);
+    const limb = branchLimb(shape, anchor, side, length, shape.range(24, 42));
+    limbs.push(limb);
+    const tip = limb.points[limb.points.length - 1];
+    const rx = lerp(5.5, 14, g) * (1.1 - 0.35 * t) * style.range(0.85, 1.15);
+    pads.push(clampPad({ cx: tip.x, cy: tip.y - 2, rx, ry: rx * style.range(0.5, 0.62), group: nextGroup(false) }));
+    if (g > 0.4 && style.chance(0.65)) {
+      const from = pointAlong(limb, 0.55);
+      const twig = branchLimb(shape, from, side, length * 0.45, shape.range(45, 65));
+      limbs.push(twig);
+      const end = twig.points[twig.points.length - 1];
+      const trx = rx * 0.6;
+      pads.push(clampPad({ cx: end.x, cy: end.y - 2, rx: trx, ry: trx * 0.55, group: nextGroup(false) }));
+    }
+  }
+  const perchRng = root.fork("perches");
+  const order = perchRng.shuffle(pads);
+  const candidates = [
+    ...order.map((pad) => ({ x: pad.cx + perchRng.range(-0.3, 0.3) * pad.rx, y: pad.cy - pad.ry * 0.45, swayY: pad.cy })),
+    ...order.map((pad) => ({ x: pad.cx - 0.7 * pad.rx, y: pad.cy + pad.ry * 0.1, swayY: pad.cy }))
+  ];
+  const spaced = [];
+  const crowded = [];
+  for (const spot of candidates) {
+    const far = spaced.every((p) => Math.hypot(p.x - spot.x, p.y - spot.y) >= MIN_PERCH_GAP);
+    (far ? spaced : crowded).push(spot);
+  }
+  const table2 = [
+    { x: CENTER_X - 34, y: TABLE_SEAT_Y, swayY: SOIL_Y },
+    { x: CENTER_X + 34, y: TABLE_SEAT_Y, swayY: SOIL_Y }
+  ];
+  const perches = [...spaced, ...table2, ...crowded];
+  return { limbs, pads, perches };
+}
+
+// src/themes/bonsai/scene.ts
+var MAX_SPIRITS = 6;
+var DEFAULT_FRAMES = 36;
+var FRAME_DELAY_MS = 100;
+var POT_LEFT = 59;
+var POT_RIGHT = 101;
+var TABLE_SURFACE = 99;
+function makeFallers(rng, pads, growth, blossoms) {
+  const out = [];
+  const petals = Math.round(blossoms * 8);
+  const leaves = 2 + Math.round(growth * 4);
+  for (let i = 0; i < petals + leaves; i++) {
+    const pad = rng.pick(pads);
+    const petal = i < petals;
+    const x = pad.cx + rng.range(-0.8, 0.8) * pad.rx;
+    const overPot = x > POT_LEFT && x < POT_RIGHT;
+    out.push({
+      x,
+      fromY: pad.cy + pad.ry * 0.5,
+      toY: overPot ? SOIL_Y - 1 : TABLE_SURFACE + rng.int(0, 5),
+      drift: rng.range(2, 5) * (rng.chance(0.5) ? 1 : -1),
+      phase: rng.float(),
+      color: petal ? C.PETAL : leafColor(pad.group, rng.chance(0.5) ? LEAF_LIGHT : LEAF_MID),
+      petal
+    });
+  }
+  return out;
+}
+function prepare(params) {
+  const root = new Rng(`scene:${params.seed}`);
+  const background = new Canvas(WIDTH, HEIGHT);
+  paintStage(background, root.fork("stage"), params.weather);
+  const groups = Math.min(MAX_LEAF_GROUPS, Math.max(1, params.leafColors.length));
+  const tree = generateTree({ seed: params.seed, growth: params.growth, leafGroups: groups });
+  const padOrder = tree.pads.map((_, i) => i).sort((a, b) => tree.pads[a].cy - tree.pads[b].cy);
+  const count = Math.min(MAX_SPIRITS, Math.max(0, Math.floor(params.spirits)), tree.perches.length);
+  const mood = root.fork("spirits");
+  return {
+    params,
+    background,
+    tree,
+    padOrder,
+    blossoms: placeBlossoms(root.fork("blossoms"), tree.pads, params.blossoms),
+    spirits: tree.perches.slice(0, count).map((perch) => ({
+      perch,
+      tiltPhase: mood.float(),
+      blinkAt: mood.float()
+    })),
+    fallers: makeFallers(root.fork("fall"), tree.pads, params.growth, params.blossoms)
+  };
+}
+function tiltAt(spirit, t) {
+  const wave = Math.sin(2 * Math.PI * (t + spirit.tiltPhase));
+  return wave > 0.45 ? 1 : wave < -0.45 ? -1 : 0;
+}
+function drawFrame(p, frame, frames) {
+  const t = frame / frames;
+  const canvas = new Canvas(WIDTH, HEIGHT);
+  canvas.pixels.set(p.background.pixels);
+  const paint = new Rng(`paint:${p.params.seed}`);
+  const swayed = swayTree(p.tree, t);
+  swayed.limbs.forEach((limb, i) => paintLimb(canvas, paint.fork(`limb:${i}`), limb));
+  for (const i of p.padOrder) paintPad(canvas, paint.fork(`pad:${i}`), swayed.pads[i]);
+  for (const b of p.blossoms) paintBlossom(canvas, b, swayOffset(b.swayY, t));
+  p.spirits.forEach((s) => {
+    const at = { x: s.perch.x + swayOffset(s.perch.swayY, t), y: s.perch.y };
+    const blink = frame === Math.floor(s.blinkAt * frames);
+    paintSpirit(canvas, at, tiltAt(s, t), blink);
+  });
+  for (const f of p.fallers) paintFaller(canvas, f, t);
+  return canvas;
+}
+function renderAnimation(params, frames = DEFAULT_FRAMES) {
+  if (!Number.isInteger(frames) || frames < 1) throw new RangeError("frames must be a positive integer");
+  const prepared = prepare(params);
+  return {
+    width: WIDTH,
+    height: HEIGHT,
+    palette: buildPalette(params.weather, params.leafColors),
+    frames: Array.from({ length: frames }, (_, i) => drawFrame(prepared, i, frames).pixels),
+    delayMs: FRAME_DELAY_MS
+  };
+}
+
+// src/themes/bonsai/index.ts
+var bonsai = {
+  name: "bonsai",
+  description: "A potted bonsai that grows with your year, with tree spirits for your streaks.",
+  render: (activity) => renderAnimation(sceneFromActivity(activity))
+};
+
+// src/themes/index.ts
+var ALL = [bonsai];
+var DEFAULT_THEME = "bonsai";
+function themeNames() {
+  return ALL.map((t) => t.name);
+}
+function getTheme(name) {
+  const theme = ALL.find((t) => t.name === name);
+  if (!theme) throw new RangeError(`unknown theme "${name}", choose one of: ${themeNames().join(", ")}`);
+  return theme;
+}
+
 // src/generate.ts
 var DEFAULT_SCALE = 4;
 var MAX_SCALE = 8;
-function renderGif(activity, scale) {
-  const animation = renderAnimation(sceneFromActivity(activity));
+function renderGif(activity, scale, themeName = DEFAULT_THEME) {
+  const animation = getTheme(themeName).render(activity);
   return encodeGif({
     width: animation.width * scale,
     height: animation.height * scale,
@@ -1058,8 +1079,9 @@ async function generate(options) {
   if (!Number.isInteger(scale) || scale < 1 || scale > MAX_SCALE) {
     throw new ActivityError(`scale must be a whole number from 1 to ${MAX_SCALE}`);
   }
+  const theme = getTheme(options.theme ?? DEFAULT_THEME).name;
   const activity = await loadActivity(options);
-  const gif = renderGif(activity, scale);
+  const gif = renderGif(activity, scale, theme);
   mkdirSync(dirname(options.out), { recursive: true });
   writeFileSync(options.out, gif);
   return { path: options.out, bytes: gif.length, login: activity.login };
@@ -1077,6 +1099,7 @@ async function runAction(env, log, fetchImpl) {
     const result = await generate({
       user,
       out: input(env, "out") || "activity.gif",
+      theme: input(env, "theme") || void 0,
       scale: Number(input(env, "scale") || DEFAULT_SCALE),
       token,
       fetchImpl

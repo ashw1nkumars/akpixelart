@@ -1,18 +1,12 @@
-import type { Rgb } from "./gif/index.js";
-import type { SceneParams } from "./art/scene.js";
-import { computeStreaks, topLanguages, type Activity } from "./github/index.js";
+import { parseHexColor } from "../../art/color.js";
+import type { Rgb } from "../../gif/index.js";
+import type { SceneParams } from "./scene.js";
+import { computeStreaks, topLanguages, type Activity } from "../../github/index.js";
 
 /** Contributions at which a tree counts as fully grown. */
 const FULL_GROWTH_TOTAL = 5000;
 /** A streak this long puts the tree in full bloom. */
 const FULL_BLOOM_STREAK = 30;
-
-export function parseHexColor(hex: string): Rgb | null {
-  const match = /^#?([0-9a-f]{6})$/i.exec(hex);
-  if (!match) return null;
-  const n = parseInt(match[1]!, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
 
 /**
  * Log scale, bent so a handful of contributions gives a seedling and a few thousand a full
