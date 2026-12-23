@@ -1,0 +1,26 @@
+# Copy to .github/workflows/akpixelart.yml in your profile repository (the one named after you).
+name: akpixelart
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  grow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ashw1nkumars/akpixelart@main
+        with:
+          out: activity.gif
+      - name: Commit the new GIF
+        run: |
+          git config user.name "akpixelart"
+          git config user.email "akpixelart@users.noreply.github.com"
+          git add activity.gif
+          git diff --cached --quiet || git commit -m "chore: grow the bonsai"
+          git push

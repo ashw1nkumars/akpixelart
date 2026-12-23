@@ -63,14 +63,19 @@ export class Canvas {
 
   /** Nearest-neighbour upscale by an integer factor. */
   scaled(factor: number): Uint8Array {
-    if (!Number.isInteger(factor) || factor < 1) throw new RangeError("scale must be a positive integer");
-    const w = this.width * factor;
-    const out = new Uint8Array(w * this.height * factor);
-    for (let y = 0; y < this.height; y++) {
-      const row = new Uint8Array(w);
-      for (let x = 0; x < this.width; x++) row.fill(this.pixels[y * this.width + x]!, x * factor, (x + 1) * factor);
-      for (let k = 0; k < factor; k++) out.set(row, (y * factor + k) * w);
-    }
-    return out;
+    return scalePixels(this.pixels, this.width, this.height, factor);
   }
+}
+
+/** Nearest-neighbour upscale of a row-major image by an integer factor. */
+export function scalePixels(pixels: Uint8Array, width: number, height: number, factor: number): Uint8Array {
+  if (!Number.isInteger(factor) || factor < 1) throw new RangeError("scale must be a positive integer");
+  const w = width * factor;
+  const out = new Uint8Array(w * height * factor);
+  const row = new Uint8Array(w);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) row.fill(pixels[y * width + x]!, x * factor, (x + 1) * factor);
+    for (let k = 0; k < factor; k++) out.set(row, (y * factor + k) * w);
+  }
+  return out;
 }

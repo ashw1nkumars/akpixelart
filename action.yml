@@ -1,0 +1,28 @@
+name: akpixelart
+description: Grow a pixel-art bonsai GIF from your GitHub activity.
+author: Ashwin Kumar
+branding:
+  icon: git-commit
+  color: green
+inputs:
+  user:
+    description: GitHub login to draw. Defaults to the owner of the repository running the workflow.
+    required: false
+  out:
+    description: Path of the GIF to write.
+    required: false
+    default: activity.gif
+  scale:
+    description: Whole-number pixel scale from 1 to 8.
+    required: false
+    default: "4"
+  token:
+    description: Token used to read contributions. Use a personal access token to include private contributions.
+    required: false
+    default: ${{ github.token }}
+outputs:
+  path:
+    description: Path of the written GIF.
+runs:
+  using: node20
+  main: dist/index.js

@@ -23,3 +23,14 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Check dist is up to date
+        run: |
+          if [ -n "$(git status --porcelain dist)" ]; then
+            git status --short dist
+            echo "dist/ is stale: run npm run build and commit the result" >&2
+            exit 1
+          fi
+      - name: Smoke test the CLI
+        run: |
+          node dist/cli.js render --fixture fixtures/medium.json --out "$RUNNER_TEMP/activity.gif" --scale 2
+          test "$(head -c 6 "$RUNNER_TEMP/activity.gif")" = "GIF89a"
