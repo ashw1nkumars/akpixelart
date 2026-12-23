@@ -59,6 +59,17 @@ describe("akpixelart render", () => {
     expect(c.out.join("")).toContain(`(${bytes.length} bytes)`);
   });
 
+  it("renders the cosmos theme and honours --thresholds", async () => {
+    const a = join(dir, "cosmos-a.gif");
+    const b = join(dir, "cosmos-b.gif");
+    expect(await run(["render", "--fixture", FIXTURE, "--theme", "cosmos", "--out", a, "--scale", "1"], capture().io, { env: {} })).toBe(0);
+    expect(await run(["render", "--fixture", FIXTURE, "--theme", "cosmos", "--thresholds", "1,2,3,4", "--out", b, "--scale", "1"], capture().io, { env: {} })).toBe(0);
+    expect(readFileSync(a).equals(readFileSync(b))).toBe(false);
+    const c = capture();
+    expect(await run(["render", "--fixture", FIXTURE, "--theme", "cosmos", "--thresholds", "9,8", "--out", a], c.io, { env: {} })).toBe(1);
+    expect(c.err.join("")).toContain("thresholds must be");
+  });
+
   it("honours --scale", async () => {
     const out = join(dir, "small.gif");
     expect(await run(["render", "--fixture", FIXTURE, "--out", out, "--scale", "2"], capture().io, { env: {} })).toBe(0);

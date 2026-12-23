@@ -1,6 +1,7 @@
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_SCALE, generate } from "./generate.js";
+import { parseThresholds } from "./themes/cosmos/stage.js";
 
 type Env = Record<string, string | undefined>;
 
@@ -18,6 +19,7 @@ export async function runAction(env: Env, log: (line: string) => void, fetchImpl
       user,
       out: input(env, "out") || "activity.gif",
       theme: input(env, "theme") || undefined,
+      thresholds: input(env, "thresholds") ? parseThresholds(input(env, "thresholds")) : undefined,
       scale: Number(input(env, "scale") || DEFAULT_SCALE),
       token,
       fetchImpl,
