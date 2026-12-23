@@ -1,2 +1,6 @@
 .workspaces/
 .DS_Store
+node_modules/
+coverage/
+*.tsbuildinfo
+dist/
