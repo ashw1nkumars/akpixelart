@@ -20,6 +20,8 @@ export async function runAction(env: Env, log: (line: string) => void, fetchImpl
       out: input(env, "out") || "activity.gif",
       theme: input(env, "theme") || undefined,
       thresholds: input(env, "thresholds") ? parseThresholds(input(env, "thresholds")) : undefined,
+      ink: input(env, "ink") || undefined,
+      background: input(env, "background") || undefined,
       scale: Number(input(env, "scale") || DEFAULT_SCALE),
       token,
       fetchImpl,

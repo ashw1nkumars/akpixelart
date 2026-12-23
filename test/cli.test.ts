@@ -53,7 +53,7 @@ describe("akpixelart render", () => {
     expect(await run(["render", "--fixture", FIXTURE, "--out", out], c.io, { env: {} })).toBe(0);
     const bytes = readFileSync(out);
     const gif = decodeGif(bytes);
-    expect([gif.width, gif.height]).toEqual([640, 480]);
+    expect([gif.width, gif.height]).toEqual([960, 600]);
     expect(gif.frames).toHaveLength(48);
     expect(gif.loops).toBe(0);
     expect(c.out.join("")).toContain(`(${bytes.length} bytes)`);
@@ -70,17 +70,30 @@ describe("akpixelart render", () => {
     expect(c.err.join("")).toContain("thresholds must be");
   });
 
-  it("renders the bonsai theme on request", async () => {
-    const out = join(dir, "bonsai.gif");
-    expect(await run(["render", "--fixture", FIXTURE, "--theme", "bonsai", "--out", out, "--scale", "1"], capture().io, { env: {} })).toBe(0);
-    expect(decodeGif(readFileSync(out)).frames).toHaveLength(36);
+  it("takes --ink and --background as hex colors", async () => {
+    const out = join(dir, "colors.gif");
+    expect(await run(["render", "--fixture", FIXTURE, "--ink", "#ffcc00", "--background", "112233", "--out", out, "--scale", "1"], capture().io, { env: {} })).toBe(0);
+    const gif = decodeGif(readFileSync(out));
+    expect(gif.frames).toHaveLength(48);
+    const plain = join(dir, "plain.gif");
+    await run(["render", "--fixture", FIXTURE, "--out", plain, "--scale", "1"], capture().io, { env: {} });
+    expect(readFileSync(out).equals(readFileSync(plain))).toBe(false);
+    const c = capture();
+    expect(await run(["render", "--fixture", FIXTURE, "--ink", "red", "--out", out], c.io, { env: {} })).toBe(1);
+    expect(c.err.join("")).toContain("ink must be a hex color");
+  });
+
+  it("rejects themes that no longer exist", async () => {
+    const c = capture();
+    expect(await run(["render", "--fixture", FIXTURE, "--theme", "bonsai", "--out", join(dir, "gone.gif")], c.io, { env: {} })).toBe(1);
+    expect(c.err.join("")).toContain("choose one of: cosmos");
   });
 
   it("honours --scale", async () => {
     const out = join(dir, "small.gif");
-    expect(await run(["render", "--fixture", FIXTURE, "--out", out, "--scale", "2"], capture().io, { env: {} })).toBe(0);
+    expect(await run(["render", "--fixture", FIXTURE, "--out", out, "--scale", "1"], capture().io, { env: {} })).toBe(0);
     const gif = decodeGif(readFileSync(out));
-    expect([gif.width, gif.height]).toEqual([320, 240]);
+    expect([gif.width, gif.height]).toEqual([480, 300]);
   });
 
   it("renders the same bytes twice", async () => {
@@ -96,7 +109,7 @@ describe("akpixelart render", () => {
     const code = await run(["render", "--fixture", FIXTURE, "--theme", "nope", "--out", join(dir, "t.gif")], c.io, { env: {} });
     expect(code).toBe(1);
     expect(c.err.join("")).toContain("unknown theme");
-    expect(c.err.join("")).toContain("bonsai");
+    expect(c.err.join("")).toContain("cosmos");
   });
 
   it("asks for a user or a fixture", async () => {
@@ -108,7 +121,7 @@ describe("akpixelart render", () => {
   it("rejects unknown flags and bad scales", async () => {
     expect(await run(["render", "--nope"], capture().io, { env: {} })).toBe(2);
     const c = capture();
-    expect(await run(["render", "--fixture", FIXTURE, "--out", join(dir, "x.gif"), "--scale", "99"], c.io, { env: {} })).toBe(1);
+    expect(await run(["render", "--fixture", FIXTURE, "--out", join(dir, "x.gif"), "--scale", "9"], c.io, { env: {} })).toBe(1);
     expect(c.err.join("")).toContain("scale must be");
   });
 
@@ -144,6 +157,6 @@ describe("akpixelart render", () => {
     });
     expect(code).toBe(0);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(decodeGif(readFileSync(out)).width).toBe(160);
+    expect(decodeGif(readFileSync(out)).width).toBe(480);
   });
 });

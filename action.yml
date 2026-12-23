@@ -1,5 +1,5 @@
 name: akpixelart
-description: Turn your GitHub activity into an animated pixel-art GIF.
+description: Turn your GitHub activity into an animated monochrome glyph-field GIF.
 author: Ashwin Kumar
 branding:
   icon: git-commit
@@ -9,20 +9,28 @@ inputs:
     description: GitHub login to draw. Defaults to the owner of the repository running the workflow.
     required: false
   theme:
-    description: Artwork to draw, cosmos or bonsai.
+    description: Artwork to draw. cosmos is the only theme.
     required: false
     default: cosmos
   thresholds:
     description: Cosmos stage limits as four increasing numbers, for example 30,135,600,2700.
     required: false
+  ink:
+    description: Glyph color as a hex value.
+    required: false
+    default: "#e9e9e9"
+  background:
+    description: Background color as a hex value.
+    required: false
+    default: "#0a0a0c"
   out:
     description: Path of the GIF to write.
     required: false
     default: activity.gif
   scale:
-    description: Whole-number pixel scale from 1 to 8.
+    description: Whole-number pixel scale from 1 to 4.
     required: false
-    default: "4"
+    default: "2"
   token:
     description: Token used to read contributions. Use a personal access token to include private contributions.
     required: false

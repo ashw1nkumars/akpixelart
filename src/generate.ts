@@ -1,12 +1,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { scalePixels } from "./art/canvas.js";
-import { encodeGif } from "./gif/index.js";
+import { parseHexColor } from "./art/color.js";
+import { encodeGif, type Rgb } from "./gif/index.js";
 import { ActivityError, fetchActivity, parseActivity, type Activity } from "./github/index.js";
 import { DEFAULT_THEME, getTheme, type ThemeOptions } from "./themes/index.js";
 
-export const DEFAULT_SCALE = 4;
-export const MAX_SCALE = 8;
+export const DEFAULT_SCALE = 2;
+export const MAX_SCALE = 4;
 
 export interface GenerateOptions {
   /** GitHub login to draw. Optional when a fixture is given. */
@@ -19,6 +20,10 @@ export interface GenerateOptions {
   theme?: string;
   /** Stage thresholds for the cosmos theme. */
   thresholds?: readonly number[];
+  /** Glyph color as hex, default #e9e9e9. */
+  ink?: string;
+  /** Background color as hex, default #0a0a0c. */
+  background?: string;
   token?: string;
   fetchImpl?: typeof fetch;
 }
@@ -27,6 +32,14 @@ export interface Generated {
   path: string;
   bytes: number;
   login: string;
+}
+
+/** Reads a hex color option, with a clear error when it is not one. */
+export function parseColorOption(name: string, text: string | undefined): Rgb | undefined {
+  if (text === undefined || text === "") return undefined;
+  const rgb = parseHexColor(text);
+  if (rgb === null) throw new ActivityError(`${name} must be a hex color such as #e9e9e9`);
+  return rgb;
 }
 
 export function renderGif(
@@ -69,7 +82,11 @@ export async function generate(options: GenerateOptions): Promise<Generated> {
   }
   const theme = getTheme(options.theme ?? DEFAULT_THEME).name;
   const activity = await loadActivity(options);
-  const gif = renderGif(activity, scale, theme, { thresholds: options.thresholds });
+  const gif = renderGif(activity, scale, theme, {
+    thresholds: options.thresholds,
+    ink: parseColorOption("ink", options.ink),
+    background: parseColorOption("background", options.background),
+  });
   mkdirSync(dirname(options.out), { recursive: true });
   writeFileSync(options.out, gif);
   return { path: options.out, bytes: gif.length, login: activity.login };
