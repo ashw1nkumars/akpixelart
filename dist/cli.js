@@ -597,10 +597,10 @@ var flash = (angle, turns, t) => Math.sin(turns * angle - TAU * t) > 0.3;
 function dust(grid, t) {
   grid.layer(
     (x, y) => {
-      const dx = (x - CENTER_X) / 15;
-      const dy = (y - CENTER_Y) / 11;
+      const dx = (x - CENTER_X) / 26;
+      const dy = (y - CENTER_Y) / 18;
       const v = (0.6 + 0.04 * Math.sin(TAU * t)) * Math.exp(-(dx * dx + dy * dy));
-      return v > 0.2 ? v : null;
+      return v > 0.25 ? v : null;
     },
     { moat: false }
   );
