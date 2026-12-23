@@ -140,6 +140,8 @@ export function encodeGif(opts: GifOptions): Uint8Array {
   }
 
   const minCodeSize = Math.max(2, depth);
+  // A spare table entry, when there is one, marks "unchanged" so patches compress to long runs.
+  const transparent = palette.length < tableSize ? palette.length : -1;
   let previous: Uint8Array | null = null;
   for (const frame of frames) {
     let rect: Rect = { x: 0, y: 0, w: width, h: height };
@@ -148,12 +150,17 @@ export function encodeGif(opts: GifOptions): Uint8Array {
       // An unchanged frame still needs an image to carry its delay: send one pixel.
       rect = diffRect(previous, frame.pixels, width, height) ?? { x: 0, y: 0, w: 1, h: 1 };
       data = crop(frame.pixels, width, rect);
+      if (transparent >= 0) {
+        const before = crop(previous, width, rect);
+        data = data.map((v, i) => (v === before[i] ? transparent : v));
+      }
     }
     previous = frame.pixels;
 
     const delay = Math.min(0xffff, Math.max(0, Math.round(frame.delayMs / 10)));
     // Disposal method 1: leave the canvas as is so the next frame can patch it.
-    out.push(0x21, 0xf9, 0x04, 0x04, ...u16(delay), 0x00, 0x00);
+    const keyed = previous !== null && frame !== frames[0] && transparent >= 0;
+    out.push(0x21, 0xf9, 0x04, keyed ? 0x05 : 0x04, ...u16(delay), keyed ? transparent : 0x00, 0x00);
     out.push(0x2c, ...u16(rect.x), ...u16(rect.y), ...u16(rect.w), ...u16(rect.h), 0x00);
     out.push(minCodeSize);
     out.append(subBlocks(lzwEncode(data, minCodeSize)));

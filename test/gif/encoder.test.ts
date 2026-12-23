@@ -122,6 +122,34 @@ describe("encodeGif", () => {
     expect(animated.length).toBeLessThan(single.length * 8);
   });
 
+  it("marks unchanged pixels transparent when the palette leaves a spare entry, and still round-trips", () => {
+    const rand = lcg(5);
+    const palette: Rgb[] = [[0, 0, 0], [90, 90, 90], [255, 255, 255]];
+    const width = 48;
+    const height = 40;
+    const base = randomPixels(width * height, 3, rand);
+    const frames: GifFrame[] = Array.from({ length: 5 }, (_, f) => {
+      const pixels = base.slice();
+      for (let i = 0; i < 40; i++) pixels[(rand() % (width * height)) | 0] = (f + i) % 3;
+      return { pixels, delayMs: 40 };
+    });
+    const bytes = encodeGif({ width, height, palette, frames });
+    // Graphic control extensions: the first frame is opaque, later ones carry the transparency flag.
+    const flags: number[] = [];
+    for (let i = 0; i < bytes.length - 8; i++) {
+      if (bytes[i] === 0x21 && bytes[i + 1] === 0xf9 && bytes[i + 2] === 0x04) flags.push(bytes[i + 3]!);
+    }
+    expect(flags).toEqual([0x04, 0x05, 0x05, 0x05, 0x05]);
+    const decoded = decodeGif(bytes);
+    frames.forEach((frame, i) => {
+      expect(Array.from(decoded.frames[i]!)).toEqual(Array.from(expectedRgba(frame.pixels, palette)));
+    });
+    // A palette that fills the table has no spare entry and stays opaque.
+    const full = encodeGif({ width: 2, height: 1, palette: randomPalette(4, rand), frames: [{ pixels: Uint8Array.from([0, 1]), delayMs: 10 }, { pixels: Uint8Array.from([2, 1]), delayMs: 10 }] });
+    expect(Array.from(full).filter((b, i) => b === 0xf9 && full[i - 1] === 0x21).length).toBe(2);
+    expect(decodeGif(full).frames).toHaveLength(2);
+  });
+
   it("rejects invalid input", () => {
     const ok = { pixels: Uint8Array.from([0]), delayMs: 10 };
     const base = { width: 1, height: 1, palette: [[0, 0, 0]] as Rgb[], frames: [ok] };
