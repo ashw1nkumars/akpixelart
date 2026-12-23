@@ -47,14 +47,14 @@ describe("cli", () => {
 });
 
 describe("akpixelart render", () => {
-  it("renders a fixture to a looping GIF at the default scale", async () => {
+  it("renders the cosmos theme by default, as a looping GIF at the default scale", async () => {
     const out = join(dir, "nested", "medium.gif");
     const c = capture();
     expect(await run(["render", "--fixture", FIXTURE, "--out", out], c.io, { env: {} })).toBe(0);
     const bytes = readFileSync(out);
     const gif = decodeGif(bytes);
     expect([gif.width, gif.height]).toEqual([640, 480]);
-    expect(gif.frames).toHaveLength(36);
+    expect(gif.frames).toHaveLength(48);
     expect(gif.loops).toBe(0);
     expect(c.out.join("")).toContain(`(${bytes.length} bytes)`);
   });
@@ -68,6 +68,12 @@ describe("akpixelart render", () => {
     const c = capture();
     expect(await run(["render", "--fixture", FIXTURE, "--theme", "cosmos", "--thresholds", "9,8", "--out", a], c.io, { env: {} })).toBe(1);
     expect(c.err.join("")).toContain("thresholds must be");
+  });
+
+  it("renders the bonsai theme on request", async () => {
+    const out = join(dir, "bonsai.gif");
+    expect(await run(["render", "--fixture", FIXTURE, "--theme", "bonsai", "--out", out, "--scale", "1"], capture().io, { env: {} })).toBe(0);
+    expect(decodeGif(readFileSync(out)).frames).toHaveLength(36);
   });
 
   it("honours --scale", async () => {

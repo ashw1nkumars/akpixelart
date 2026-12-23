@@ -1610,8 +1610,8 @@ var cosmos = {
 };
 
 // src/themes/index.ts
-var ALL = [bonsai, cosmos];
-var DEFAULT_THEME = "bonsai";
+var ALL = [cosmos, bonsai];
+var DEFAULT_THEME = "cosmos";
 function themeNames() {
   return ALL.map((t) => t.name);
 }

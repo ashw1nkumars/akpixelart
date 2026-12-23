@@ -21,7 +21,7 @@ describe("runAction", () => {
     const lines: string[] = [];
     const fetchImpl = vi.fn(async () => new Response(FIXTURE, { status: 200 }));
     const outputFile = join(dir, "github_output");
-    const out = join(dir, "bonsai.gif");
+    const out = join(dir, "activity.gif");
     const code = await runAction(
       {
         INPUT_TOKEN: FAKE_TOKEN,
@@ -37,11 +37,27 @@ describe("runAction", () => {
     expect(lines[0]).toBe(`::add-mask::${FAKE_TOKEN}`);
     expect(lines.slice(1).join("\n")).not.toContain(FAKE_TOKEN);
     expect(readFileSync(outputFile, "utf8")).toBe(`path=${out}\n`);
-    expect(decodeGif(readFileSync(out)).frames).toHaveLength(36);
+    expect(decodeGif(readFileSync(out)).frames).toHaveLength(48);
     const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string) as {
       variables: { login: string };
     };
     expect(body.variables.login).toBe("heavy-hana");
+  });
+
+  it("passes the theme and thresholds inputs through", async () => {
+    const fetchImpl = vi.fn(async () => new Response(FIXTURE, { status: 200 }));
+    const base = { INPUT_USER: "heavy-hana", INPUT_TOKEN: FAKE_TOKEN, INPUT_SCALE: "1" };
+    const bonsai = join(dir, "t-bonsai.gif");
+    const hole = join(dir, "t-hole.gif");
+    const plain = join(dir, "t-plain.gif");
+    await runAction({ ...base, INPUT_THEME: "bonsai", INPUT_OUT: bonsai }, () => undefined, fetchImpl);
+    expect(decodeGif(readFileSync(bonsai)).frames).toHaveLength(36);
+    await runAction({ ...base, INPUT_THRESHOLDS: "10000,20000,30000,40000", INPUT_OUT: hole }, () => undefined, fetchImpl);
+    await runAction({ ...base, INPUT_OUT: plain }, () => undefined, fetchImpl);
+    expect(readFileSync(hole).equals(readFileSync(plain))).toBe(false);
+    const lines: string[] = [];
+    expect(await runAction({ ...base, INPUT_THEME: "nope", INPUT_OUT: plain }, (l) => lines.push(l), fetchImpl)).toBe(1);
+    expect(lines.join("\n")).toContain("unknown theme");
   });
 
   it("prefers the user input over the repository owner", async () => {
