@@ -3,6 +3,7 @@ import { C, LEAF_DARK, LEAF_LIGHT, LEAF_MID, leafColor } from "./palette.js";
 import type { Rng } from "./prng.js";
 import type { Limb, Pad, Pt } from "./tree.js";
 
+
 /** Trunk and branches, lit from the upper left: light edge, mid body, dark edge. */
 export function paintLimb(canvas: Canvas, rng: Rng, limb: Limb): void {
   const { points } = limb;
@@ -81,7 +82,7 @@ export function paintPad(canvas: Canvas, rng: Rng, pad: Pad): void {
 }
 
 /** A spirit: round white head with hollow dark eyes and mouth. `tilt` leans the head by a pixel. */
-export function paintSpirit(canvas: Canvas, at: Pt, tilt: -1 | 0 | 1): void {
+export function paintSpirit(canvas: Canvas, at: Pt, tilt: -1 | 0 | 1, blink = false): void {
   const x = Math.round(at.x);
   const y = Math.round(at.y);
   canvas.fillRect(x - 1, y - 3, 3, 3, C.SPIRIT);
@@ -91,24 +92,65 @@ export function paintSpirit(canvas: Canvas, at: Pt, tilt: -1 | 0 | 1): void {
   canvas.ellipse(hx, hy + 2, 4, 3, C.SPIRIT);
   canvas.fillRect(hx + 3, hy + 1, 1, 3, C.SPIRIT_SHADE);
   canvas.fillRect(hx - 2, hy + 5, 5, 1, C.SPIRIT_SHADE);
-  canvas.fillRect(hx - 2, hy + 1, 1, 2, C.SPIRIT_EYE);
-  canvas.fillRect(hx + 1, hy + 1, 1, 2, C.SPIRIT_EYE);
+  const eyeHeight = blink ? 1 : 2;
+  canvas.fillRect(hx - 2, hy + 3 - eyeHeight, 1, eyeHeight, C.SPIRIT_EYE);
+  canvas.fillRect(hx + 1, hy + 3 - eyeHeight, 1, eyeHeight, C.SPIRIT_EYE);
   canvas.set(hx, hy + 4, C.SPIRIT_EYE);
 }
 
-export function paintBlossoms(canvas: Canvas, rng: Rng, pads: readonly Pad[], amount: number): void {
+export interface Blossom {
+  x: number;
+  y: number;
+  /** Height of the pad it grows on, so it can follow that pad's sway. */
+  swayY: number;
+  extra: boolean;
+}
+
+export function placeBlossoms(rng: Rng, pads: readonly Pad[], amount: number): Blossom[] {
   const total = pads.reduce((sum, p) => sum + p.rx * p.ry, 0);
   const count = Math.round(Math.min(1, Math.max(0, amount)) * total * 0.07);
+  const out: Blossom[] = [];
   for (let i = 0; i < count; i++) {
     let roll = rng.range(0, total);
     const pad = pads.find((p) => (roll -= p.rx * p.ry) <= 0) ?? pads[0]!;
     const angle = rng.range(0, Math.PI * 2);
     const dist = Math.sqrt(rng.range(0.1, 0.8));
-    const x = Math.round(pad.cx + Math.cos(angle) * pad.rx * dist);
-    const y = Math.round(pad.cy + Math.min(0.2, Math.sin(angle)) * pad.ry * dist);
-    canvas.set(x, y, C.PETAL);
-    canvas.set(x + 1, y, C.PETAL_LIGHT);
-    if (rng.chance(0.5)) canvas.set(x, y + 1, C.PETAL);
+    out.push({
+      x: Math.round(pad.cx + Math.cos(angle) * pad.rx * dist),
+      y: Math.round(pad.cy + Math.min(0.2, Math.sin(angle)) * pad.ry * dist),
+      swayY: pad.cy,
+      extra: rng.chance(0.5),
+    });
   }
+  return out;
 }
 
+export function paintBlossom(canvas: Canvas, blossom: Blossom, dx: number): void {
+  const x = Math.round(blossom.x + dx);
+  canvas.set(x, blossom.y, C.PETAL);
+  canvas.set(x + 1, blossom.y, C.PETAL_LIGHT);
+  if (blossom.extra) canvas.set(x, blossom.y + 1, C.PETAL);
+}
+
+/** A petal or leaf drifting down once per loop. */
+export interface Faller {
+  x: number;
+  fromY: number;
+  toY: number;
+  drift: number;
+  phase: number;
+  color: number;
+  petal: boolean;
+}
+
+const VISIBLE_SHARE = 0.85;
+
+export function paintFaller(canvas: Canvas, f: Faller, t: number): void {
+  const u = (t + f.phase) % 1;
+  if (u > VISIBLE_SHARE) return;
+  const v = u / VISIBLE_SHARE;
+  const x = Math.round(f.x + f.drift * Math.sin(v * Math.PI * 3));
+  const y = Math.round(f.fromY + (f.toY - f.fromY) * v);
+  canvas.set(x, y, f.color);
+  if (f.petal && Math.floor(v * 7) % 2 === 0) canvas.set(x + 1, y, C.PETAL_LIGHT);
+}

@@ -43,7 +43,10 @@ export function leafColor(group: number, shade: number): number {
   return C.LEAF + group * 3 + shade;
 }
 
-const FOREST: Rgb = [84, 150, 74];
+/** Leaf hues are pulled this far toward green so every language still reads as foliage. */
+const GREEN_HUE = 110;
+const GREEN_PULL = 0.45;
+const FALLBACK_LEAF: Rgb = [84, 150, 74];
 
 function hex(value: string): Rgb {
   const n = parseInt(value.slice(1), 16);
@@ -77,19 +80,13 @@ function hslToRgb(h: number, s: number, l: number): Rgb {
   return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
 }
 
-/**
- * Three leaf shades from a language color. The color is pulled toward forest green and
- * its saturation is capped so every language still reads as foliage.
- */
+/** Three leaf shades from a language color: hue pulled toward green, saturation kept in a pleasant band. */
 export function leafRamp(base: Rgb): [Rgb, Rgb, Rgb] {
-  const mixed: Rgb = [
-    base[0] * 0.65 + FOREST[0] * 0.35,
-    base[1] * 0.65 + FOREST[1] * 0.35,
-    base[2] * 0.65 + FOREST[2] * 0.35,
-  ];
-  const [h, s] = rgbToHsl(mixed);
+  const [hue, s] = rgbToHsl(base);
+  const toGreen = ((GREEN_HUE - hue + 540) % 360) - 180;
+  const h = hue + toGreen * GREEN_PULL;
   const sat = Math.min(0.62, Math.max(0.4, s));
-  return [hslToRgb(h + 12, sat, 0.22), hslToRgb(h, sat, 0.36), hslToRgb(h - 16, sat * 0.95, 0.54)];
+  return [hslToRgb(h + 12, sat, 0.22), hslToRgb(h, sat, 0.37), hslToRgb(h - 16, sat * 0.95, 0.55)];
 }
 
 const SKY: Record<Weather, Rgb[]> = {
@@ -114,7 +111,7 @@ const FIXED: Rgb[] = [
 
 /** One palette for a scene: fixed slots, weather-dependent slots, then up to three leaf ramps. */
 export function buildPalette(weather: Weather, leafColors: readonly Rgb[]): Rgb[] {
-  const colors = leafColors.length > 0 ? leafColors.slice(0, MAX_LEAF_GROUPS) : [FOREST];
+  const colors = leafColors.length > 0 ? leafColors.slice(0, MAX_LEAF_GROUPS) : [FALLBACK_LEAF];
   const palette: Rgb[] = [...SKY[weather], ...WEATHER_COLORS[weather], ...FIXED];
   for (let g = 0; g < MAX_LEAF_GROUPS; g++) palette.push(...leafRamp(colors[g % colors.length]!));
   return palette;
