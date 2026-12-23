@@ -184,6 +184,7 @@ function encodeGif(opts) {
     out.push(3, 1, ...u16(opts.loopCount ?? 0), 0);
   }
   const minCodeSize = Math.max(2, depth);
+  const transparent = palette.length < tableSize ? palette.length : -1;
   let previous = null;
   for (const frame of frames) {
     let rect = { x: 0, y: 0, w: width, h: height };
@@ -191,10 +192,15 @@ function encodeGif(opts) {
     if (previous !== null) {
       rect = diffRect(previous, frame.pixels, width, height) ?? { x: 0, y: 0, w: 1, h: 1 };
       data = crop(frame.pixels, width, rect);
+      if (transparent >= 0) {
+        const before = crop(previous, width, rect);
+        data = data.map((v, i) => v === before[i] ? transparent : v);
+      }
     }
     previous = frame.pixels;
     const delay = Math.min(65535, Math.max(0, Math.round(frame.delayMs / 10)));
-    out.push(33, 249, 4, 4, ...u16(delay), 0, 0);
+    const keyed = previous !== null && frame !== frames[0] && transparent >= 0;
+    out.push(33, 249, 4, keyed ? 5 : 4, ...u16(delay), keyed ? transparent : 0, 0);
     out.push(44, ...u16(rect.x), ...u16(rect.y), ...u16(rect.w), ...u16(rect.h), 0);
     out.push(minCodeSize);
     out.append(subBlocks(lzwEncode(data, minCodeSize)));
@@ -493,15 +499,21 @@ var WIDTH = 480;
 var HEIGHT = 300;
 var CENTER_X = 240;
 var CENTER_Y = 150;
+var CELL_W = 6;
+var CELL_H = 8;
+var COLS = 80;
+var ROWS = 37;
 var TAU = Math.PI * 2;
 var HOLE_RADIUS = 40;
 var HOLE_RING = 7;
+var BAND = 3.6;
 var clamp01 = (v) => Math.min(1, Math.max(0, v));
 var smooth = (a, b, x) => {
   const t = clamp01((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
-var gauss = (d, sigma) => Math.exp(-((d / sigma) ** 2));
+var cellX = (c) => c * CELL_W + 2.5;
+var cellY = (r) => r * CELL_H + 3.5;
 function lattice(seed, ix, iy) {
   return hash3(ix, iy, seed) / 4294967296;
 }
@@ -525,105 +537,153 @@ function ellipseDistance(px, py, cx, cy, a, b, tilt) {
   const y = -dx * s + dy * c;
   const q = (x / a) ** 2 + (y / b) ** 2;
   const g = 2 * Math.hypot(x / (a * a), y / (b * b));
-  return { distance: g === 0 ? b : Math.abs(q - 1) / g, angle: Math.atan2(y / b, x / a), front: y > 0, inside: q < 1 };
+  return { distance: g === 0 ? b : Math.abs(q - 1) / g, angle: Math.atan2(y / b, x / a), front: y > 0 };
 }
-function background(seed, x, y, t, raised) {
-  const n = 0.6 * valueNoise(seed, x, y, 26) + 0.4 * valueNoise(seed + 1, x, y, 11);
-  const drift = 0.012 * Math.sin(TAU * t + 6.3 * lattice(seed + 2, Math.floor(x / 6), Math.floor(y / 8)));
-  return raised ? 0.3 + 0.055 * n + drift : 0.1 + 0.12 * n + drift;
+function background(seed, x, y, raised) {
+  const n = valueNoise(seed, x, y, 30);
+  return raised ? 0.3 + 0.05 * n : 0.1 + 0.04 * n;
 }
-var dust = (x, y, t) => {
-  const dx = (x - CENTER_X) / 32;
-  const dy = (y - CENTER_Y) / 22;
-  return (0.6 + 0.04 * Math.sin(TAU * t)) * Math.exp(-(dx * dx + dy * dy));
-};
-var COMET_X = 326;
-var COMET_Y = 100;
-var COMET_DIR = [-0.9, 0.44];
-var comet = (x, y, t) => {
-  const dx = x - COMET_X;
-  const dy = y - COMET_Y;
-  const s = dx * COMET_DIR[0] + dy * COMET_DIR[1];
-  const w = -dx * COMET_DIR[1] + dy * COMET_DIR[0];
-  const d = Math.hypot(dx, dy);
-  let v = d < 15 ? 1 : 0.95 * gauss(d - 15, 11);
-  v = Math.max(v, 0.6 * gauss(d, 32));
-  if (s > 0) {
-    const flow = 0.82 + 0.18 * Math.sin(TAU * (s / 50 - 2 * t));
-    v = Math.max(v, 1.05 * Math.exp(-s / 150) * flow * gauss(w, 10 + 0.17 * s));
-    v = Math.max(v, 0.45 * Math.exp(-s / 170) * gauss(w, 16 + 0.32 * s));
+var FREE = 0;
+var BODY = 1;
+var EMPTY = 2;
+var CellGrid = class {
+  values = new Float32Array(COLS * ROWS);
+  /** FREE, BODY (painted by a layer) or EMPTY (a moat or the hole). */
+  state = new Uint8Array(COLS * ROWS);
+  /**
+   * Paints the cells `shape` returns a value for. A cell outside the shape but next to it is
+   * emptied first, unless `keep` marks it. `moat: false` paints without the empty border.
+   */
+  layer(shape, options = {}) {
+    const painted = new Float32Array(COLS * ROWS).fill(Number.NaN);
+    const members = new Uint8Array(COLS * ROWS);
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const v = shape(cellX(c), cellY(r));
+        if (v !== null) {
+          painted[r * COLS + c] = v;
+          members[r * COLS + c] = 1;
+        }
+      }
+    }
+    if (options.moat !== false) {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if (!members[r * COLS + c]) continue;
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              const rr = r + dr;
+              const cc = c + dc;
+              if (rr < 0 || cc < 0 || rr >= ROWS || cc >= COLS) continue;
+              const i = rr * COLS + cc;
+              if (members[i] || options.keep?.[i]) continue;
+              this.values[i] = 0;
+              this.state[i] = EMPTY;
+            }
+          }
+        }
+      }
+    }
+    for (let i = 0; i < members.length; i++) {
+      if (!members[i]) continue;
+      this.values[i] = painted[i];
+      this.state[i] = BODY;
+    }
+    return members;
   }
-  return v;
 };
-var PLANET_R = 62;
-var PLANET_RING = { a: 126, b: 30, tilt: -0.3 };
-var LIGHT = (() => {
-  const v = [-0.7, -0.5, 0.45];
-  const n = Math.hypot(...v);
-  return v.map((c) => c / n);
-})();
-var planet = (x, y, t) => {
-  const dx = x - CENTER_X;
-  const dy = y - CENTER_Y;
-  const d = Math.hypot(dx, dy);
-  let v = 0;
-  const ring = ellipseDistance(x, y, CENTER_X, CENTER_Y, PLANET_RING.a, PLANET_RING.b, PLANET_RING.tilt);
-  const onDisc = d <= PLANET_R;
-  if (onDisc) {
-    const nx = dx / PLANET_R;
-    const ny = dy / PLANET_R;
-    const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-    const lit = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
-    const bands = 0.05 * Math.sin(ny * 9 + TAU * t);
-    v = 0.6 + 0.4 * lit ** 0.8 + bands * lit;
-    const rim = smooth(PLANET_R - 9, PLANET_R - 2, d);
-    const side = clamp01(0.5 + 0.5 * ((dx * LIGHT[0] + dy * LIGHT[1]) / (d * 0.83 + 1e-3)));
-    v = Math.max(v, rim * (0.8 + 0.2 * side));
-  }
-  if (!onDisc || ring.front) {
-    const sweep = 0.78 + 0.22 * Math.sin(3 * ring.angle - TAU * t);
-    v = Math.max(v, sweep * gauss(ring.distance, 5.5));
-  }
-  return v;
-};
-var STAR_R = 38;
-var star = (x, y, t) => {
-  const dx = x - CENTER_X;
-  const dy = y - CENTER_Y;
-  const d = Math.hypot(dx, dy);
-  const pulse = 1 + 0.08 * Math.sin(TAU * t);
-  let v = d < STAR_R ? 1 - 0.15 * smooth(STAR_R - 12, STAR_R, d) : 0.72 * Math.exp(-(d - STAR_R) / (17 * pulse));
-  const angle = Math.atan2(dy, dx) - TAU / 4 * t;
-  const sector = TAU / 8;
-  const k = Math.round(angle / sector);
-  const perp = Math.abs(Math.sin(angle - k * sector)) * d;
-  const reach = Math.abs(k) % 2 === 0 ? 190 : 120;
-  if (d > STAR_R - 4) v = Math.max(v, 0.85 * gauss(perp, 3.4) * Math.exp(-(d - STAR_R) / (reach / 2.2)));
-  return v;
-};
+var band = (x, y, a, b, tilt) => ellipseDistance(x, y, CENTER_X, CENTER_Y, a, b, tilt);
+var flash = (angle, turns, t) => Math.sin(turns * angle - TAU * t) > 0.3;
+function dust(grid, t) {
+  grid.layer(
+    (x, y) => {
+      const dx = (x - CENTER_X) / 15;
+      const dy = (y - CENTER_Y) / 11;
+      const v = (0.6 + 0.04 * Math.sin(TAU * t)) * Math.exp(-(dx * dx + dy * dy));
+      return v > 0.2 ? v : null;
+    },
+    { moat: false }
+  );
+}
+var COMET_X = 332;
+var COMET_Y = cellY(13);
+var COMET_DIR = [-1, 0];
+var STREAKS = [
+  { offset: 0, length: 200, value: 1 },
+  { offset: -17, length: 150, value: 0.86 },
+  { offset: 17, length: 150, value: 0.86 }
+];
+var DASH = 40;
+function comet(grid, t) {
+  grid.layer((x, y) => {
+    const dx = x - COMET_X;
+    const dy = y - COMET_Y;
+    const s = dx * COMET_DIR[0] + dy * COMET_DIR[1];
+    const w = -dx * COMET_DIR[1] + dy * COMET_DIR[0];
+    if (s < 26) return null;
+    for (const streak of STREAKS) {
+      if (Math.abs(w - streak.offset) > 4.4 || s > streak.length) continue;
+      const share = s / streak.length;
+      const phase = ((s - DASH * t) % DASH + DASH) % DASH;
+      if (share > 0.35 && phase / DASH > 1.1 - share * 0.5) continue;
+      return streak.value;
+    }
+    return null;
+  });
+  grid.layer((x, y) => Math.hypot(x - COMET_X, y - COMET_Y) < 17 ? 1 : null);
+}
+var PLANET_R = 60;
+var PLANET_RING = { a: 114, b: 22, tilt: -0.22 };
+var LIGHT = [-0.76, -0.65];
+function planet(grid, t) {
+  const { a, b, tilt } = PLANET_RING;
+  const ringValue = (x, y, front) => {
+    const e = band(x, y, a, b, tilt);
+    if (e.distance > BAND || front !== null && e.front !== front) return null;
+    return flash(e.angle, 3, t) ? 1 : 0.86;
+  };
+  const all = grid.layer((x, y) => ringValue(x, y, null));
+  grid.layer((x, y) => {
+    const dx = x - CENTER_X;
+    const dy = y - CENTER_Y;
+    if (Math.hypot(dx, dy) >= PLANET_R) return null;
+    return dx * LIGHT[0] + dy * LIGHT[1] > 0 ? 1 : 0.71;
+  });
+  grid.layer((x, y) => ringValue(x, y, true), { keep: all });
+}
+var STAR_R = 36;
+var RAY_LENGTH = [96, 74];
+function star(grid, t) {
+  grid.layer((x, y) => {
+    const dx = x - CENTER_X;
+    const dy = y - CENTER_Y;
+    const d = Math.hypot(dx, dy);
+    if (d <= STAR_R) return null;
+    const sector = TAU / 8;
+    const k = Math.round(Math.atan2(dy, dx) / sector);
+    const perp = Math.abs(Math.sin(Math.atan2(dy, dx) - k * sector)) * d;
+    const diagonal = Math.abs(k) % 2;
+    if (perp > (diagonal ? 4.9 : 3.9) || d > RAY_LENGTH[diagonal]) return null;
+    return Math.sin(TAU * (d / 36 - t)) > 0.35 ? 1 : 0.86;
+  });
+  grid.layer((x, y) => Math.hypot(x - CENTER_X, y - CENTER_Y) < STAR_R ? 1 : null);
+}
 var HOLE_DISK = { a: 112, b: 28, tilt: -0.3 };
-var hole = (x, y, t) => {
-  const d = Math.hypot(x - CENTER_X, y - CENTER_Y);
-  if (d < HOLE_RADIUS) return { value: 0, cut: true };
-  if (d < HOLE_RADIUS + HOLE_RING) return { value: 1 };
-  const disk = ellipseDistance(x, y, CENTER_X, CENTER_Y, HOLE_DISK.a, HOLE_DISK.b, HOLE_DISK.tilt);
-  const sweep = 0.8 + 0.2 * Math.sin(2 * disk.angle - TAU * t);
-  const v = (disk.front ? 1 : 0.75) * sweep * gauss(disk.distance, 4.5);
-  return { value: Math.max(v, 0.62 * Math.exp(-(d - HOLE_RADIUS - HOLE_RING) / 7)) };
-};
-function bodyField(stage, x, y, t) {
-  switch (stage) {
-    case 0:
-      return { value: dust(x, y, t) };
-    case 1:
-      return { value: comet(x, y, t) };
-    case 2:
-      return { value: planet(x, y, t) };
-    case 3:
-      return { value: star(x, y, t) };
-    default:
-      return hole(x, y, t);
-  }
+function blackHole(grid, t) {
+  grid.layer((x, y) => {
+    const e = band(x, y, HOLE_DISK.a, HOLE_DISK.b, HOLE_DISK.tilt);
+    if (e.distance > BAND) return null;
+    return flash(e.angle, 2, t) ? 1 : e.front ? 0.86 : 0.8;
+  });
+  grid.layer((x, y) => {
+    const d = Math.hypot(x - CENTER_X, y - CENTER_Y);
+    return d >= HOLE_RADIUS && d < HOLE_RADIUS + HOLE_RING ? 1 : null;
+  });
+  grid.layer((x, y) => Math.hypot(x - CENTER_X, y - CENTER_Y) < HOLE_RADIUS ? 0 : null, { moat: false });
+  for (let i = 0; i < grid.state.length; i++) if (grid.state[i] === BODY && grid.values[i] === 0) grid.state[i] = EMPTY;
+}
+function paintBody(grid, stage, t) {
+  [dust, comet, planet, star, blackHole][stage](grid, t);
 }
 
 // src/themes/cosmos/glyphs.ts
@@ -654,10 +714,11 @@ var SQUASH = 0.38;
 var ROLL = -0.14;
 var OUTER_RADIUS = 212;
 var LANE_DAYS = 122;
-var INNER_ORBIT = [50, 90, 156, 110, 164];
+var INNER_ORBIT = [50, 100, 156, 120, 164];
+var LANE_BASE = 0.43;
 var BUMP_CAP = 0.3;
-var BUMP_ACROSS = 3.2;
-var BUMP_ALONG = 9;
+var BUMP_ACROSS = 6;
+var BUMP_ALONG = 13;
 function laneFor(age) {
   return Math.floor(age / LANE_DAYS);
 }
@@ -680,7 +741,7 @@ function makeParticles(activity, inner, rng) {
     const age = span - i;
     out.push({
       age,
-      radius: radiusFor(age, span, inner) + rng.range(-1.5, 1.5),
+      radius: radiusFor(age, span, inner),
       revolutions: revolutionsFor(age),
       phase: rng.float() * TAU2,
       height: heightFor(day.count)
@@ -708,8 +769,6 @@ function tangentAt(p, t) {
 }
 
 // src/themes/cosmos/readout.ts
-var COLS = 80;
-var ROWS = 37;
 var TOP_ROW = 1;
 var BOTTOM_ROW = ROWS - 2;
 var MARGIN = 3;
@@ -749,9 +808,8 @@ function stageIndex(total, thresholds = DEFAULT_THRESHOLDS) {
 }
 
 // src/themes/cosmos/index.ts
-var FRAMES = 48;
-var CELL_W = GLYPH_W + 1;
-var CELL_H = GLYPH_H + 1;
+var FRAMES = 36;
+var LANE_WIDTH = 4.2;
 var DEFAULT_INK = [233, 233, 233];
 var DEFAULT_BACKGROUND = [10, 10, 12];
 var DIM = 1;
@@ -760,7 +818,7 @@ var FRAME_DELAY_MS = 80;
 var REROLL_FRAMES = 12;
 var TAU3 = Math.PI * 2;
 var DIM_SHARE = 0.45;
-var STREAK_AMOUNT = 0.3;
+var STREAK_AMOUNT = 0.15;
 function mix(a, b, share) {
   return [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * share));
 }
@@ -794,11 +852,10 @@ var cosmos = {
   }
 };
 function intensityGrid(stage, seed, t, particles, streakRadius, streakAmount) {
-  const values = new Float32Array(COLS * ROWS);
-  const cut = new Uint8Array(COLS * ROWS);
+  const grid = new CellGrid();
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) grid.values[r * COLS + c] = background(seed, cellX(c), cellY(r), stage === 4);
+  paintBody(grid, stage, t);
   const bumps = new Float32Array(COLS * ROWS);
-  const px = (c) => c * CELL_W + (GLYPH_W - 1) / 2;
-  const py = (r) => r * CELL_H + (GLYPH_H - 1) / 2;
   const reach = Math.ceil(2.6 * BUMP_ALONG);
   for (const p of particles) {
     const at = particleAt(p, t);
@@ -809,30 +866,39 @@ function intensityGrid(stage, seed, t, particles, streakRadius, streakAmount) {
     const r1 = Math.min(ROWS - 1, Math.ceil((at.y + reach) / CELL_H));
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
-        const dx = px(c) - at.x;
-        const dy = py(r) - at.y;
+        const dx = cellX(c) - at.x;
+        const dy = cellY(r) - at.y;
         const along = dx * dir.x + dy * dir.y;
         const across = -dx * dir.y + dy * dir.x;
         bumps[r * COLS + c] += p.height * Math.exp(-((along / BUMP_ALONG) ** 2 + (across / BUMP_ACROSS) ** 2));
       }
     }
   }
+  const lanes = [...new Set(particles.map((p) => p.radius))].sort((a, b) => a - b);
+  const free = (i) => grid.state[i] === FREE;
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
-      const x = px(c);
-      const y = py(r);
-      const body = bodyField(stage, x, y, t);
-      let v = Math.max(background(seed, x, y, t, stage === 4), body.value);
-      v += Math.min(BUMP_CAP, bumps[r * COLS + c]);
-      if (streakAmount > 0) {
-        const ring = ellipseDistance(x, y, CENTER_X, CENTER_Y, streakRadius, streakRadius * SQUASH, ROLL);
-        v += streakAmount * Math.exp(-((ring.distance / 3.5) ** 2)) * (0.75 + 0.25 * Math.sin(2 * ring.angle - TAU3 * t));
+      const i = r * COLS + c;
+      if (!free(i)) continue;
+      const x = cellX(c);
+      const y = cellY(r);
+      for (const radius of lanes) {
+        const e = ellipseDistance(x, y, CENTER_X, CENTER_Y, radius, radius * SQUASH, ROLL);
+        if (e.distance > LANE_WIDTH) continue;
+        const dashes = Math.max(8, Math.round(radius / 9));
+        if (Math.floor((e.angle + Math.PI) / TAU3 * dashes) % 8 === 7) continue;
+        grid.values[i] = LANE_BASE + Math.min(BUMP_CAP, bumps[i]);
+        break;
       }
-      values[r * COLS + c] = clamp01(v);
-      if (body.cut) cut[r * COLS + c] = 1;
+      if (streakAmount > 0 && grid.values[i] < LANE_BASE) {
+        const e = ellipseDistance(x, y, CENTER_X, CENTER_Y, streakRadius, streakRadius * SQUASH, ROLL);
+        if (e.distance <= LANE_WIDTH) grid.values[i] = Math.sin(3 * e.angle - TAU3 * t) > 0.3 ? 1 : 0.57 + streakAmount;
+      }
     }
   }
-  return { values, cut };
+  const cut = new Uint8Array(COLS * ROWS);
+  for (let i = 0; i < cut.length; i++) if (grid.state[i] === EMPTY) cut[i] = 1;
+  return { values: grid.values.map(clamp01), cut };
 }
 function paintCells(field, buckets, seed, frame, text) {
   const pixels = new Uint8Array(WIDTH * HEIGHT);
@@ -850,7 +916,7 @@ function paintCells(field, buckets, seed, frame, text) {
       const bucket = Math.min(BUCKETS - 1, Math.round(field.values[i] * (BUCKETS - 1)));
       if (bucket === 0) continue;
       const options = buckets[bucket];
-      const version = hash3(c + seed, r, 1e3 + epoch) % 8 === 0 ? 1 + epoch : 0;
+      const version = hash3(c + seed, r, 1e3 + epoch) % 24 === 0 ? 1 + epoch : 0;
       blit(options[hash3(c + seed, r, version) % options.length], c, r, bucket <= 2 ? DIM : INK);
     }
   }
