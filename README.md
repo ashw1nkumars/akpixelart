@@ -97,8 +97,7 @@ node dist/cli.js render --fixture fixtures/medium.json --ink '#9fe870' --scale 1
 | `--scale` | whole-number scale from 1 to 4 (default 2) |
 
 The scene is drawn at 480x300 and scaled up, so the default output is 960x600. Measured on the
-synthetic fixtures at the default scale, the cosmos GIFs (48 frames) are 550580 bytes for the dust
-account up to 1243449 bytes for the star account.
+synthetic fixtures at the default scale, the cosmos GIFs (36 frames) are 82495 bytes (black-hole) up to 228975 bytes (planet).
 
 ## The glyph field
 
@@ -115,12 +114,14 @@ cell shows a glyph from the density bucket nearest `I * 7`:
 | 0 | the empty cell |
 | 1 to 7 | about 40 glyphs sorted by how many dots they light: digits, `= + x / \ < > { } [ ] ( ) ; : # * %`, a filled diamond, a ring, three bars, a cross-hatch, and the capital letters that spell your top language names |
 
-Which glyph of a bucket a cell uses comes from a stable hash of its position. One cell in eight
+Which glyph of a bucket a cell uses comes from a stable hash of its position. One cell in 24
 picks a new glyph every 12 frames, so the texture shimmers slowly instead of flickering. Cells never
-move; only intensity does. The GIF has 48 frames and loops without a seam.
+move; only intensity does. The GIF has 36 frames and loops without a seam. Frames after the first
+store only the rectangle that changed, with a transparent index for the pixels that did not.
 
-The low background is value noise between 0.10 and 0.22, so the field is never empty. Each stage is
-drawn only as intensity on top of it.
+The background is one even dim bucket of texture (intensity 0.10 to 0.14), so the field is never
+empty and nothing in it looks like static. Each stage is drawn as intensity layers on top of it.
+Every body has a hard edge and a one-cell empty moat that separates it from the field around it.
 
 ## The cosmos theme
 
@@ -130,25 +131,27 @@ stage covers a similar width on a log scale.
 
 | stage | contributions in the last year (default) | how it is drawn |
 | --- | --- | --- |
-| dust | below 30 | one soft cluster a few cells wide, peak 0.6 |
-| comet | 30 to 134 | a dense nucleus with a long tail that fades along one direction |
-| planet | 135 to 599 | a disc lit from one side, with a bright limb, and a thin tilted ring |
-| star | 600 to 2699 | a dense disc with a soft corona and eight thin rays |
-| black hole | 2700 or more | an empty disc cut out of a raised field, hugged by a ring of full intensity, with a tilted accretion ellipse |
+| dust | below 30 | one tight soft cluster, peak 0.6 |
+| comet | 30 to 134 | a dense nucleus and a tail of three parallel streaks that break into sliding dashes as they fade |
+| planet | 135 to 599 | an evenly filled disc, top bucket on the lit side and a middle bucket on the dark side with a straight terminator, and a one-cell-thick ring that passes in front of it |
+| star | 600 to 2699 | an evenly dense disc and eight one-cell-wide rays with empty cells on both sides |
+| black hole | 2700 or more | an empty disc cut out of a raised field, hugged by a ring of full intensity, with a tilted accretion band |
 
 Change the limits with four increasing whole numbers: `--thresholds 50,200,800,3000` on the CLI or
 the `thresholds` input of the Action.
 
-Every active day in the last year is a small bump of intensity moving on an orbit around the body:
+Orbits are lanes: one-cell-thick dashed arcs around the body, one lane per 122 days of age (the
+newest days on the innermost lane). Every active day is a bump of intensity moving along its lane,
+and the bump only brightens the lane's own cells:
 
 | property | comes from |
 | --- | --- |
 | bump height | that day's count, from 0.2 for one contribution up to 0.65 |
-| orbit | how long ago the day was: three lanes by age (122 and 244 days), the newest on the innermost lane |
 | speed | inner lanes are faster: 4, 2 or 1 whole turns per loop |
-| summed height | capped at 0.3, so a busy year reads as bright bands and not a blob |
+| summed height | capped at 0.3 above the lane's resting intensity, so a busy year reads as bright bands |
 
-The current streak raises the intensity of one ring of cells just inside the innermost lane.
+The current streak lights one solid ring of cells just inside the innermost lane. There are no
+bright cells anywhere except on a body, a lane or the readout.
 
 The readout sits in strips of empty cells in the same dot font, in full ink: the account name at the
 top left, the stage name at the top right, and three filled dots with the contribution count at the
